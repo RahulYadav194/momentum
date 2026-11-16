@@ -67,6 +67,7 @@ TodayTaskSections classifyTasks(List<Task> tasks, DateTime now) {
   final List<Task> completedToday = <Task>[];
 
   for (final Task task in tasks) {
+    if (task.isArchived) continue;
     if (task.status == TaskStatus.completed) {
       final DateTime? completedAt = task.completedAt;
       if (completedAt != null && _dateOnly(completedAt) == today) {

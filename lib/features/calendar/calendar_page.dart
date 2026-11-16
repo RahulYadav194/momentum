@@ -1,24 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/widgets/async_state.dart';
+import '../../shared/widgets/empty_state.dart';
 import '../tasks/data/task_providers.dart';
 import '../tasks/domain/task.dart';
+import '../tasks/domain/task_history_entry.dart';
 import '../tasks/domain/task_history_event.dart';
 import '../tasks/domain/task_repository.dart';
 import '../tasks/presentation/task_form_sheet.dart';
+import '../tasks/presentation/task_metadata.dart';
 import 'domain/calendar_agenda.dart';
 
-final calendarHistoryProvider = StreamProvider<List<TaskHistoryEvent>>((ref) {
+final calendarHistoryProvider = StreamProvider<List<TaskHistoryEntry>>((ref) {
   final TaskRepository repository = ref.watch(taskRepositoryProvider);
-  return repository.watchAllHistory();
+  return repository.watchAllHistoryWithTaskTitles();
 });
-
-String _titleFor(String id, List<Task> tasks) {
-  for (final Task task in tasks) {
-    if (task.id == id) return task.title;
-  }
-  return 'Deleted task';
-}
 
 class CalendarPage extends ConsumerStatefulWidget {
   const CalendarPage({super.key, this.clock});
@@ -55,7 +52,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
   @override
   Widget build(BuildContext context) {
-    final AsyncValue<List<TaskHistoryEvent>> historyAsync = ref.watch(
+    final AsyncValue<List<TaskHistoryEntry>> historyAsync = ref.watch(
       calendarHistoryProvider,
     );
     final AsyncValue<List<Task>> tasksAsync = ref.watch(taskListProvider);
@@ -67,32 +64,53 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         icon: const Icon(Icons.add),
         label: const Text('Plan task'),
       ),
-      body: historyAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (Object error, StackTrace _) => _LoadError(
-          message: 'Unable to load calendar history: $error',
-          onRetry: () => ref.invalidate(calendarHistoryProvider),
-        ),
-        data: (List<TaskHistoryEvent> events) => tasksAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (Object error, StackTrace _) => _LoadError(
-            message: 'Unable to load tasks: $error',
-            onRetry: () => ref.invalidate(taskListProvider),
-          ),
-          data: (List<Task> tasks) => _buildCalendar(context, tasks, events),
-        ),
-      ),
+      body: _buildCalendar(context, tasksAsync, historyAsync),
     );
   }
 
   Widget _buildCalendar(
     BuildContext context,
-    List<Task> tasks,
-    List<TaskHistoryEvent> events,
+    AsyncValue<List<Task>> tasksAsync,
+    AsyncValue<List<TaskHistoryEntry>> historyAsync,
   ) {
+    final List<Task> tasks = tasksAsync.value ?? const <Task>[];
+    final List<TaskHistoryEntry> historyEntries =
+        historyAsync.value ?? const <TaskHistoryEntry>[];
     final List<DateTime> dates = calendarMonthDates(_month);
     final double textScale = MediaQuery.textScalerOf(context).scale(1);
     final double cellExtent = _CalendarDateCell.minimumExtent;
+    final List<TaskHistoryEvent> events = historyEntries
+        .map((TaskHistoryEntry entry) => entry.event)
+        .toList(growable: false);
+    final Map<String, String> historyTitles = <String, String>{
+      for (final TaskHistoryEntry entry in historyEntries)
+        if (entry.taskTitle != null) entry.event.taskId: entry.taskTitle!,
+    };
+    final Widget? taskStatus = tasksAsync.when(
+      data: (List<Task> _) => null,
+      loading: () => const AsyncLoadingState(message: 'Loading tasks'),
+      error: (Object error, StackTrace stackTrace) => AsyncErrorState(
+        message: 'Could not load tasks. Please try again.',
+        retryLabel: 'Retry tasks',
+        onRetry: () => ref.invalidate(taskListProvider),
+      ),
+    );
+    final Widget? historyStatus = historyAsync.when(
+      data: (List<TaskHistoryEntry> _) => null,
+      loading: () => const AsyncLoadingState(message: 'Loading history'),
+      error: (Object error, StackTrace stackTrace) => AsyncErrorState(
+        message: 'Could not load history. Please try again.',
+        retryLabel: 'Retry history',
+        onRetry: () => ref.invalidate(calendarHistoryProvider),
+      ),
+    );
+    final bool canShowEmptyState =
+        tasksAsync.hasValue &&
+        historyAsync.hasValue &&
+        !tasksAsync.isLoading &&
+        !historyAsync.isLoading &&
+        !tasksAsync.hasError &&
+        !historyAsync.hasError;
     final CalendarAgenda agenda = buildCalendarAgenda(
       selectedDate: _selected,
       tasks: tasks,
@@ -151,6 +169,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                   tasks: tasks,
                   events: events,
                 ),
+                showTaskCounts: tasksAsync.hasValue,
+                showHistoryCounts: historyAsync.hasValue,
                 onSelect: () => setState(() {
                   _selected = date;
                   _month = DateTime(date.year, date.month);
@@ -165,10 +185,14 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final Widget agendaView = _DayAgenda(
       selectedDate: _selected,
       agenda: agenda,
-      tasks: tasks,
+      historyTitles: historyTitles,
+      taskStatus: taskStatus,
+      historyStatus: historyStatus,
+      canShowEmptyState: canShowEmptyState,
       onCreate: _createTask,
       onEdit: _editTask,
       onToggle: _toggleTask,
+      onReopen: (Task task) => _toggleTask(task, false),
     );
     if (textScale > 1.5) {
       return Column(
@@ -224,6 +248,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   }
 
   Future<void> _editTask(Task task) async {
+    if (task.areDetailsLocked) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -275,30 +300,6 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       }
     }
   }
-}
-
-class _LoadError extends StatelessWidget {
-  const _LoadError({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Icon(Icons.error_outline, size: 40),
-          const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: onRetry, child: const Text('Retry')),
-        ],
-      ),
-    ),
-  );
 }
 
 class _MonthHeader extends StatelessWidget {
@@ -367,6 +368,8 @@ class _CalendarDateCell extends StatelessWidget {
     required this.selected,
     required this.isInDisplayedMonth,
     required this.indicators,
+    required this.showTaskCounts,
+    required this.showHistoryCounts,
     required this.onSelect,
   });
 
@@ -377,6 +380,8 @@ class _CalendarDateCell extends StatelessWidget {
   final DateTime selected;
   final bool isInDisplayedMonth;
   final CalendarDateIndicators indicators;
+  final bool showTaskCounts;
+  final bool showHistoryCounts;
   final VoidCallback onSelect;
 
   @override
@@ -390,18 +395,22 @@ class _CalendarDateCell extends StatelessWidget {
     ).formatFullDate(date);
     final List<String> semanticParts = <String>[fullDate];
     if (isToday) semanticParts.add('today');
-    semanticParts.add(
-      '${indicators.plannedTaskCount} planned '
-      '${indicators.plannedTaskCount == 1 ? 'task' : 'tasks'}',
-    );
-    semanticParts.add(
-      '${indicators.dueTaskCount} due '
-      '${indicators.dueTaskCount == 1 ? 'task' : 'tasks'}',
-    );
-    semanticParts.add(
-      '${indicators.historyEventCount} history '
-      '${indicators.historyEventCount == 1 ? 'event' : 'events'}',
-    );
+    if (showTaskCounts) {
+      semanticParts.add(
+        '${indicators.plannedTaskCount} planned '
+        '${indicators.plannedTaskCount == 1 ? 'task' : 'tasks'}',
+      );
+      semanticParts.add(
+        '${indicators.dueTaskCount} due '
+        '${indicators.dueTaskCount == 1 ? 'task' : 'tasks'}',
+      );
+    }
+    if (showHistoryCounts) {
+      semanticParts.add(
+        '${indicators.historyEventCount} history '
+        '${indicators.historyEventCount == 1 ? 'event' : 'events'}',
+      );
+    }
 
     return Semantics(
       key: ValueKey<String>(
@@ -504,18 +513,26 @@ class _DayAgenda extends StatelessWidget {
   const _DayAgenda({
     required this.selectedDate,
     required this.agenda,
-    required this.tasks,
+    required this.historyTitles,
+    required this.taskStatus,
+    required this.historyStatus,
+    required this.canShowEmptyState,
     required this.onCreate,
     required this.onEdit,
     required this.onToggle,
+    required this.onReopen,
   });
 
   final DateTime selectedDate;
   final CalendarAgenda agenda;
-  final List<Task> tasks;
+  final Map<String, String> historyTitles;
+  final Widget? taskStatus;
+  final Widget? historyStatus;
+  final bool canShowEmptyState;
   final VoidCallback onCreate;
   final ValueChanged<Task> onEdit;
   final void Function(Task task, bool completed) onToggle;
+  final ValueChanged<Task> onReopen;
 
   @override
   Widget build(BuildContext context) {
@@ -535,7 +552,9 @@ class _DayAgenda extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              if (!agenda.isEmpty)
+              if (agenda.plannedTasks.isNotEmpty ||
+                  agenda.dueTasks.isNotEmpty ||
+                  agenda.missedTasks.isNotEmpty)
                 Text(
                   '${agenda.plannedTasks.length + agenda.dueTasks.length + agenda.missedTasks.length} tasks',
                   style: Theme.of(context).textTheme.bodySmall,
@@ -544,11 +563,22 @@ class _DayAgenda extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: agenda.isEmpty
-              ? _AgendaEmptyState(onCreate: onCreate)
+          child: canShowEmptyState && agenda.isEmpty
+              ? EmptyState(
+                  icon: Icons.event_available_outlined,
+                  title: 'Nothing scheduled for this date',
+                  message: 'No tasks or history are recorded for this date.',
+                  action: TextButton.icon(
+                    onPressed: onCreate,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Plan a task'),
+                  ),
+                )
               : ListView(
                   padding: const EdgeInsets.only(bottom: 88),
                   children: <Widget>[
+                    if (taskStatus != null) taskStatus!,
+                    if (historyStatus != null) historyStatus!,
                     _taskSection(
                       context,
                       title: 'Planned',
@@ -568,7 +598,9 @@ class _DayAgenda extends StatelessWidget {
                       tasks: agenda.missedTasks,
                     ),
                     if (agenda.historyEvents.isNotEmpty)
-                      _historySection(context),
+                      _historySection(context)
+                    else if (historyStatus == null)
+                      _emptyHistorySection(context),
                   ],
                 ),
         ),
@@ -611,10 +643,15 @@ class _DayAgenda extends StatelessWidget {
               color: color.withAlpha(14),
               child: ListTile(
                 dense: true,
-                onTap: () => onEdit(task),
+                onTap: task.areDetailsLocked ? null : () => onEdit(task),
                 leading: Checkbox(
                   value: task.isCompleted,
-                  onChanged: (bool? value) => onToggle(task, value ?? false),
+                  semanticLabel: task.isCompleted
+                      ? 'Completed ${task.title}'
+                      : 'Mark ${task.title} as complete',
+                  onChanged: task.isCompleted
+                      ? null
+                      : (bool? value) => onToggle(task, value ?? false),
                 ),
                 title: Text(
                   task.title,
@@ -622,12 +659,32 @@ class _DayAgenda extends StatelessWidget {
                       ? const TextStyle(decoration: TextDecoration.lineThrough)
                       : null,
                 ),
-                subtitle: Text(_taskDateSummary(task, context)),
-                trailing: Text(
-                  task.isCompleted ? 'Done' : 'Open',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: task.isCompleted ? colors.onSurfaceVariant : color,
-                  ),
+                subtitle: TaskMetadata(task: task),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      task.isCompleted ? 'Done' : 'Open',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: task.isCompleted
+                            ? colors.onSurfaceVariant
+                            : color,
+                      ),
+                    ),
+                    if (task.areDetailsLocked) ...<Widget>[
+                      const SizedBox(width: 8),
+                      const Tooltip(
+                        message: 'Task details locked after completion',
+                        child: Icon(Icons.lock_outline, size: 16),
+                      ),
+                    ],
+                    if (task.isCompleted)
+                      IconButton(
+                        onPressed: () => onReopen(task),
+                        tooltip: 'Reopen ${task.title}',
+                        icon: const Icon(Icons.undo),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -637,40 +694,13 @@ class _DayAgenda extends StatelessWidget {
     );
   }
 
-  String _taskDateSummary(Task task, BuildContext context) {
-    final MaterialLocalizations localizations = MaterialLocalizations.of(
-      context,
-    );
-    final List<String> dates = <String>[];
-    if (task.plannedDate != null) {
-      dates.add('Plan ${localizations.formatMediumDate(task.plannedDate!)}');
-    }
-    if (task.dueDate != null) {
-      dates.add('Due ${localizations.formatMediumDate(task.dueDate!)}');
-    }
-    return dates.join('  ·  ');
-  }
-
   Widget _historySection(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                Icons.history,
-                size: 18,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Text('History', style: Theme.of(context).textTheme.titleSmall),
-            ],
-          ),
-        ),
+        _historyHeading(context),
         ...agenda.historyEvents.map((TaskHistoryEvent event) {
-          final String title = _titleFor(event.taskId, tasks);
+          final String title = historyTitles[event.taskId] ?? 'Deleted task';
           final String label = switch (event.eventType.name) {
             'created' => 'Created',
             'planned' => 'Planned',
@@ -679,6 +709,7 @@ class _DayAgenda extends StatelessWidget {
             'completed' => 'Completed',
             'reopened' => 'Reopened',
             'deleted' => 'Deleted',
+            'archived' => 'Archived',
             _ => 'Activity',
           };
           final TimeOfDay time = TimeOfDay(
@@ -697,31 +728,35 @@ class _DayAgenda extends StatelessWidget {
       ],
     );
   }
-}
 
-class _AgendaEmptyState extends StatelessWidget {
-  const _AgendaEmptyState({required this.onCreate});
-
-  final VoidCallback onCreate;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          const Icon(Icons.event_available_outlined, size: 32),
-          const SizedBox(height: 8),
-          const Text('Nothing scheduled for this date'),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: onCreate,
-            icon: const Icon(Icons.add),
-            label: const Text('Plan a task'),
+  Widget _emptyHistorySection(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      _historyHeading(context),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(42, 4, 16, 12),
+        child: Text(
+          'No history recorded for this date.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-        ],
+        ),
       ),
+    ],
+  );
+
+  Widget _historyHeading(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Row(
+      children: <Widget>[
+        Icon(
+          Icons.history,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Text('History', style: Theme.of(context).textTheme.titleSmall),
+      ],
     ),
   );
 }

@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/routes.dart';
+import '../../shared/widgets/async_state.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../tasks/data/task_providers.dart';
 import '../tasks/domain/task.dart';
 import '../tasks/domain/task_repository.dart';
 import '../tasks/presentation/quick_add_bar.dart';
+import '../tasks/presentation/task_archiving.dart';
 import '../tasks/presentation/task_deletion.dart';
 import '../tasks/presentation/task_form_sheet.dart';
 import '../tasks/presentation/task_tile.dart';
@@ -78,34 +80,35 @@ class _TodayPageState extends ConsumerState<TodayPage>
   @override
   Widget build(BuildContext context) {
     final AsyncValue<List<Task>> tasksAsync = ref.watch(taskListProvider);
-
-    return tasksAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (Object error, StackTrace stackTrace) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const Icon(Icons.error_outline, size: 48),
-              const SizedBox(height: 16),
-              const Text(
-                'Unable to load your tasks',
-                style: TextStyle(fontSize: 18),
-              ),
-              const SizedBox(height: 8),
-              const Text('Please try again.', textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () => ref.invalidate(taskListProvider),
-                child: const Text('Retry'),
-              ),
-            ],
+    final DateTime now = _now;
+    final String dateLabel = MaterialLocalizations.of(
+      context,
+    ).formatFullDate(now);
+    final String greeting = now.hour < 12
+        ? 'Good morning'
+        : now.hour < 18
+        ? 'Good afternoon'
+        : 'Good evening';
+    final List<Widget> contentSlivers = tasksAsync.when(
+      loading: () => <Widget>[
+        const SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: AsyncLoadingState(message: 'Loading tasks')),
+        ),
+      ],
+      error: (Object error, StackTrace stackTrace) => <Widget>[
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: AsyncErrorState(
+              message: 'Could not load tasks. Please try again.',
+              retryLabel: 'Retry tasks',
+              onRetry: () => ref.invalidate(taskListProvider),
+            ),
           ),
         ),
-      ),
+      ],
       data: (List<Task> tasks) {
-        final DateTime now = _now;
         final TodayTaskSections sections = classifyTasks(tasks, now);
         final int completedCount = sections.completedToday.length;
         final int relevantCount =
@@ -113,82 +116,72 @@ class _TodayPageState extends ConsumerState<TodayPage>
         final double progress = relevantCount == 0
             ? 0
             : completedCount / relevantCount;
-        final String dateLabel = MaterialLocalizations.of(
-          context,
-        ).formatFullDate(now);
-        final String greeting = now.hour < 12
-            ? 'Good morning'
-            : now.hour < 18
-            ? 'Good afternoon'
-            : 'Good evening';
-
-        return Scaffold(
-          body: CustomScrollView(
-            slivers: <Widget>[
-              SliverAppBar(
-                pinned: true,
-                title: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      greeting,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    Text(
-                      dateLabel,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-                actions: <Widget>[
-                  IconButton(
-                    icon: const Icon(Icons.calendar_month_outlined),
-                    tooltip: 'Calendar',
-                    onPressed: () => context.push(AppRoutes.calendar),
-                  ),
-                ],
-              ),
-              SliverToBoxAdapter(
+        return <Widget>[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            'Today’s progress',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 8),
-                          LinearProgressIndicator(value: progress),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$completedCount of $relevantCount relevant tasks completed today',
-                          ),
-                        ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Today’s progress',
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(value: progress),
+                      const SizedBox(height: 4),
+                      Text(
+                        '$completedCount of $relevantCount relevant tasks completed today',
+                      ),
+                    ],
                   ),
                 ),
               ),
-              if (tasks.isEmpty)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyState(
-                    icon: Icons.today_outlined,
-                    title: 'Nothing planned for today',
-                    message: 'Your agenda is clear. Add a task to get started.',
-                  ),
-                )
-              else
-                ..._buildSections(context, ref, sections, now),
+            ),
+          ),
+          if (tasks.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.today_outlined,
+                title: 'Nothing planned for today',
+                message:
+                    'Your active agenda is clear. Add a task to get started.',
+              ),
+            )
+          else
+            ..._buildSections(context, ref, sections, now),
+        ];
+      },
+    );
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: <Widget>[
+          SliverAppBar(
+            pinned: true,
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(greeting, style: Theme.of(context).textTheme.titleLarge),
+                Text(dateLabel, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+            actions: <Widget>[
+              IconButton(
+                icon: const Icon(Icons.calendar_month_outlined),
+                tooltip: 'Calendar',
+                onPressed: () => context.push(AppRoutes.calendar),
+              ),
             ],
           ),
-          bottomNavigationBar: const QuickAddBar(),
-        );
-      },
+          ...contentSlivers,
+        ],
+      ),
+      bottomNavigationBar: const QuickAddBar(),
     );
   }
 
@@ -250,12 +243,19 @@ class _TodayPageState extends ConsumerState<TodayPage>
                         task: task,
                         onToggle: (bool completed) =>
                             _toggleTask(context, ref, task, completed),
+                        onReopen: () => _toggleTask(context, ref, task, false),
                         onTap: () => _editTask(context, ref, task),
-                        onDelete: () => confirmAndDeleteTask(
-                          context,
-                          repository: ref.read(taskRepositoryProvider),
-                          task: task,
-                        ),
+                        onDelete: () => task.isCompleted
+                            ? confirmAndArchiveTask(
+                                context,
+                                repository: ref.read(taskRepositoryProvider),
+                                task: task,
+                              )
+                            : confirmAndDeleteTask(
+                                context,
+                                repository: ref.read(taskRepositoryProvider),
+                                task: task,
+                              ),
                       ),
                       if (missed)
                         Padding(
@@ -266,8 +266,14 @@ class _TodayPageState extends ConsumerState<TodayPage>
                             alignment: WrapAlignment.end,
                             children: <Widget>[
                               OutlinedButton(
-                                onPressed: () =>
-                                    _rescheduleTask(context, ref, task, now),
+                                onPressed: task.areDetailsLocked
+                                    ? null
+                                    : () => _rescheduleTask(
+                                        context,
+                                        ref,
+                                        task,
+                                        now,
+                                      ),
                                 child: const Text('Reschedule'),
                               ),
                               TextButton(
@@ -275,8 +281,9 @@ class _TodayPageState extends ConsumerState<TodayPage>
                                 child: const Text('Keep in Missed Plans'),
                               ),
                               TextButton(
-                                onPressed: () =>
-                                    _removePlanDate(context, ref, task),
+                                onPressed: task.areDetailsLocked
+                                    ? null
+                                    : () => _removePlanDate(context, ref, task),
                                 child: const Text('Remove Plan Date'),
                               ),
                             ],
@@ -361,6 +368,7 @@ class _TodayPageState extends ConsumerState<TodayPage>
   }
 
   Future<void> _editTask(BuildContext context, WidgetRef ref, Task task) async {
+    if (task.areDetailsLocked) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

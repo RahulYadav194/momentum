@@ -70,7 +70,7 @@ void main() {
       );
       expect(navigationBar.selectedIndex, 1);
       expect(find.widgetWithText(AppBar, 'Tasks'), findsOneWidget);
-      expect(find.text('No tasks yet'), findsOneWidget);
+      expect(find.text('No active tasks'), findsOneWidget);
     });
 
     testWidgets('switches to the Goals tab', (WidgetTester tester) async {
@@ -105,7 +105,7 @@ void main() {
       await tester.tap(destination('Tasks'));
       await tester.pumpAndSettle();
 
-      expect(find.text('No tasks yet'), findsOneWidget);
+      expect(find.text('No active tasks'), findsOneWidget);
     });
   });
 

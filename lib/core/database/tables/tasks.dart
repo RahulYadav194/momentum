@@ -46,6 +46,9 @@ class Tasks extends Table {
   /// When the task was soft-deleted, if ever.
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
+  /// When the completed task was archived, if ever.
+  DateTimeColumn get archivedAt => dateTime().nullable()();
+
   /// When the task was first created.
   DateTimeColumn get createdAt => dateTime()();
 

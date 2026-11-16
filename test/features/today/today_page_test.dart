@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,19 +26,96 @@ void main() {
   Future<void> pumpToday(
     WidgetTester tester, {
     DateTime Function()? clock,
+    Stream<List<Task>> Function()? taskStream,
+    bool settle = true,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           taskRepositoryProvider.overrideWithValue(repository),
-          taskListProvider.overrideWith((Ref ref) => repository.watchAll()),
+          taskListProvider.overrideWith(
+            (Ref ref) => taskStream?.call() ?? repository.watchAll(),
+          ),
           todayClockProvider.overrideWithValue(clock ?? () => today),
         ],
         child: const MaterialApp(home: TodayPage()),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
   }
+
+  testWidgets('keeps Today navigation and quick add visible while loading', (
+    tester,
+  ) async {
+    final StreamController<List<Task>> controller =
+        StreamController<List<Task>>();
+    addTearDown(controller.close);
+
+    await pumpToday(tester, taskStream: () => controller.stream, settle: false);
+
+    expect(find.text('Loading tasks'), findsOneWidget);
+    expect(find.text('Good afternoon'), findsOneWidget);
+    expect(find.byTooltip('Calendar'), findsOneWidget);
+    expect(find.byTooltip('Add task'), findsOneWidget);
+
+    controller.add(<Task>[]);
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing planned for today'), findsOneWidget);
+  });
+
+  testWidgets('Today shows a concise task error and retries the task stream', (
+    tester,
+  ) async {
+    int loadCount = 0;
+    await pumpToday(
+      tester,
+      taskStream: () {
+        loadCount++;
+        return loadCount == 1
+            ? Stream<List<Task>>.error(StateError('private database detail'))
+            : Stream<List<Task>>.value(<Task>[]);
+      },
+    );
+
+    expect(
+      find.text('Could not load tasks. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private database detail'), findsNothing);
+    expect(find.text('Retry tasks'), findsOneWidget);
+    expect(find.byTooltip('Calendar'), findsOneWidget);
+    expect(find.byTooltip('Add task'), findsOneWidget);
+
+    await tester.tap(find.text('Retry tasks'));
+    await tester.pumpAndSettle();
+
+    expect(loadCount, 2);
+    expect(find.text('Nothing planned for today'), findsOneWidget);
+  });
+
+  testWidgets('archived and deleted tasks do not populate Today', (
+    tester,
+  ) async {
+    final Task archived = await repository.create(
+      const TaskDraft(title: 'Archived today task'),
+    );
+    await repository.complete(archived.id);
+    await repository.archive(archived.id);
+    final Task deleted = await repository.create(
+      const TaskDraft(title: 'Deleted today task'),
+    );
+    await repository.delete(deleted.id);
+
+    await pumpToday(tester);
+
+    expect(find.text('Nothing planned for today'), findsOneWidget);
+    expect(find.text('Archived today task'), findsNothing);
+    expect(find.text('Deleted today task'), findsNothing);
+  });
 
   testWidgets('shows current date and meaningful progress for today tasks', (
     tester,
@@ -79,7 +158,8 @@ void main() {
     expect(find.text('Reschedule'), findsOneWidget);
     expect(find.text('Keep in Missed Plans'), findsOneWidget);
     expect(find.text('Remove Plan Date'), findsOneWidget);
-    expect(find.text('Due 24/10/2026'), findsOneWidget);
+    expect(find.textContaining('Planned '), findsOneWidget);
+    expect(find.textContaining('Due '), findsOneWidget);
 
     await tester.tap(find.text('Keep in Missed Plans'));
     await tester.pumpAndSettle();
@@ -160,12 +240,35 @@ void main() {
     expect(find.text('Missed Plans'), findsNothing);
     expect(find.text('Completed Today'), findsOneWidget);
 
-    await tester.tap(find.byType(Checkbox).first);
+    await tester.tap(find.byTooltip('Reopen Complete or reopen'));
     await tester.pumpAndSettle();
 
     expect((await repository.getById(task.id))!.isCompleted, isFalse);
     expect(find.text('Missed Plans'), findsOneWidget);
     expect(find.text('Completed Today'), findsNothing);
+    expect(find.text('Reschedule'), findsOneWidget);
+    expect(find.text('Remove Plan Date'), findsOneWidget);
+    expect(find.text('Keep in Missed Plans'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Reschedule'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, 'Remove Plan Date'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text('Complete or reopen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit task'), findsNothing);
   });
 
   testWidgets('tapping a Today task opens the existing edit form', (

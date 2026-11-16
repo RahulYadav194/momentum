@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/widgets/async_state.dart';
 import '../../shared/widgets/empty_state.dart';
 import 'data/task_providers.dart';
 import 'domain/task.dart';
 import 'domain/task_repository.dart';
 import 'presentation/quick_add_bar.dart';
+import 'presentation/task_archiving.dart';
 import 'presentation/task_deletion.dart';
 import 'presentation/task_form_sheet.dart';
 import 'presentation/task_tile.dart';
@@ -20,42 +22,21 @@ class TasksPage extends ConsumerWidget {
 
     return Scaffold(
       body: tasksAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () =>
+            const Center(child: AsyncLoadingState(message: 'Loading tasks')),
         error: (Object error, StackTrace stack) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Icon(Icons.error_outline, size: 48),
-                const SizedBox(height: 12),
-                Text(
-                  'Could not load tasks',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  error.toString(),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => ref.invalidate(taskListProvider),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
+          child: AsyncErrorState(
+            message: 'Could not load tasks. Please try again.',
+            retryLabel: 'Retry tasks',
+            onRetry: () => ref.invalidate(taskListProvider),
           ),
         ),
         data: (List<Task> tasks) {
           if (tasks.isEmpty) {
             return const EmptyState(
               icon: Icons.checklist_outlined,
-              title: 'No tasks yet',
-              message:
-                  'Capture your first task below. You can prioritise, '
-                  'schedule and tick them off as you make progress.',
+              title: 'No active tasks',
+              message: 'Your active list is clear. Add a task to get started.',
             );
           }
 
@@ -69,12 +50,19 @@ class TasksPage extends ConsumerWidget {
                 task: task,
                 onToggle: (bool completed) =>
                     _toggleTask(context, ref, task, completed),
+                onReopen: () => _toggleTask(context, ref, task, false),
                 onTap: () => _editTask(context, ref, task),
-                onDelete: () => confirmAndDeleteTask(
-                  context,
-                  repository: ref.read(taskRepositoryProvider),
-                  task: task,
-                ),
+                onDelete: () => task.isCompleted
+                    ? confirmAndArchiveTask(
+                        context,
+                        repository: ref.read(taskRepositoryProvider),
+                        task: task,
+                      )
+                    : confirmAndDeleteTask(
+                        context,
+                        repository: ref.read(taskRepositoryProvider),
+                        task: task,
+                      ),
               );
             },
           );
@@ -121,6 +109,7 @@ class TasksPage extends ConsumerWidget {
   }
 
   Future<void> _editTask(BuildContext context, WidgetRef ref, Task task) async {
+    if (task.areDetailsLocked) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

@@ -9,6 +9,7 @@ enum TaskHistoryEventType {
   completed,
   reopened,
   deleted,
+  archived,
 }
 
 /// The 	ask_history_events table.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +26,7 @@ void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
     Stream<List<Task>> Function()? taskStream,
+    bool settle = true,
   }) async {
     final preferences = await createTestPreferences(<String, Object>{});
     await tester.pumpWidget(
@@ -37,7 +40,11 @@ void main() {
         ],
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+    }
     // Navigate to the Tasks tab.
     await tester.tap(
       find.descendant(
@@ -45,13 +52,55 @@ void main() {
         matching: find.text('Tasks'),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
   }
 
   testWidgets('shows empty state when there are no tasks', (tester) async {
     await pumpApp(tester);
 
-    expect(find.text('No tasks yet'), findsOneWidget);
+    expect(find.text('No active tasks'), findsOneWidget);
+  });
+
+  testWidgets('shows loading state without hiding task creation', (
+    tester,
+  ) async {
+    final StreamController<List<Task>> controller =
+        StreamController<List<Task>>();
+    addTearDown(controller.close);
+
+    await pumpApp(tester, taskStream: () => controller.stream, settle: false);
+
+    expect(find.text('Loading tasks'), findsOneWidget);
+    expect(find.byTooltip('Add task'), findsOneWidget);
+    expect(find.byTooltip('New task with details'), findsOneWidget);
+
+    controller.add(<Task>[]);
+    await tester.pumpAndSettle();
+    expect(find.text('No active tasks'), findsOneWidget);
+  });
+
+  testWidgets('archived and deleted tasks are absent from active empty state', (
+    tester,
+  ) async {
+    final Task archived = await repository.create(
+      const TaskDraft(title: 'Archived task'),
+    );
+    await repository.complete(archived.id);
+    await repository.archive(archived.id);
+    final Task deleted = await repository.create(
+      const TaskDraft(title: 'Deleted task'),
+    );
+    await repository.delete(deleted.id);
+
+    await pumpApp(tester);
+
+    expect(find.text('No active tasks'), findsOneWidget);
+    expect(find.text('Archived task'), findsNothing);
+    expect(find.text('Deleted task'), findsNothing);
   });
 
   testWidgets('shows tasks from the repository', (tester) async {
@@ -80,6 +129,9 @@ void main() {
 
     await pumpApp(tester);
 
+    expect(find.text('Low'), findsOneWidget);
+    expect(find.text('Medium'), findsOneWidget);
+    expect(find.text('High'), findsOneWidget);
     for (final (String id, String label) in <(String, String)>[
       ('fake-0', 'Low priority'),
       ('fake-1', 'Medium priority'),
@@ -136,6 +188,67 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('completed tasks can be archived with confirmation', (
+    tester,
+  ) async {
+    final Task task = await repository.create(
+      const TaskDraft(title: 'Completed task to archive'),
+    );
+    await repository.complete(task.id);
+    final SemanticsHandle semantics = tester.ensureSemantics();
+
+    await pumpApp(tester);
+
+    final SemanticsNode actionsNode = tester.getSemantics(
+      find.byKey(ValueKey<String>('task-actions-${task.id}')),
+    );
+    final List<int> actionIds =
+        actionsNode.getSemanticsData().customSemanticsActionIds ??
+        const <int>[];
+    expect(
+      actionIds,
+      contains(
+        CustomSemanticsAction.getIdentifier(
+          CustomSemanticsAction(label: 'Archive Completed task to archive'),
+        ),
+      ),
+    );
+    expect(
+      actionIds,
+      isNot(
+        contains(
+          CustomSemanticsAction.getIdentifier(
+            CustomSemanticsAction(label: 'Delete Completed task to archive'),
+          ),
+        ),
+      ),
+    );
+
+    final Dismissible dismissible = tester.widget(
+      find.byType(Dismissible).first,
+    );
+    await dismissible.confirmDismiss!(DismissDirection.endToStart);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Archive task?'), findsOneWidget);
+    expect(
+      find.textContaining('removed from active task views and retained'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Archive'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Completed task to archive'), findsNothing);
+    expect((await repository.getById(task.id))!.isArchived, isTrue);
+    expect(
+      (await repository.getHistoryForTask(
+        task.id,
+      )).where((event) => event.eventType.name == 'archived'),
+      hasLength(1),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('task metadata lays out on a narrow screen with large text', (
     tester,
   ) async {
@@ -150,7 +263,9 @@ void main() {
         description:
             'Long task details should wrap cleanly without obscuring task '
             'controls or its due date.',
+        plannedDate: DateTime(2026, 11, 10),
         dueDate: DateTime(2026, 11, 12),
+        priority: TaskPriority.high,
       ),
     );
 
@@ -163,7 +278,9 @@ void main() {
       find.text('A task title that wraps on a narrow display'),
       findsOneWidget,
     );
-    expect(find.text('Due 12/11/2026'), findsOneWidget);
+    expect(find.textContaining('Planned '), findsOneWidget);
+    expect(find.textContaining('Due '), findsOneWidget);
+    expect(find.text('High'), findsOneWidget);
   });
 
   testWidgets('retry reloads tasks after a stream failure', (tester) async {
@@ -178,16 +295,19 @@ void main() {
       },
     );
 
-    expect(find.text('Could not load tasks'), findsOneWidget);
-    expect(find.textContaining('temporary failure'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
+    expect(
+      find.text('Could not load tasks. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('temporary failure'), findsNothing);
+    expect(find.text('Retry tasks'), findsOneWidget);
 
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Retry tasks'));
     await tester.pumpAndSettle();
 
     expect(loadCount, 2);
-    expect(find.text('No tasks yet'), findsOneWidget);
-    expect(find.text('Could not load tasks'), findsNothing);
+    expect(find.text('No active tasks'), findsOneWidget);
+    expect(find.text('Could not load tasks. Please try again.'), findsNothing);
   });
 
   testWidgets('quick-add creates a task', (tester) async {
@@ -198,7 +318,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Quick task'), findsOneWidget);
-    expect(find.text('No tasks yet'), findsNothing);
+    expect(find.text('No active tasks'), findsNothing);
   });
 
   testWidgets('successful quick-add dismisses keyboard without refocusing', (
@@ -322,6 +442,38 @@ void main() {
     expect(find.text('Save changes'), findsOneWidget);
   });
 
+  testWidgets('completed and reopened tasks do not expose editing', (
+    tester,
+  ) async {
+    final Task completed = await repository.create(
+      const TaskDraft(title: 'Completed locked task'),
+    );
+    await repository.complete(completed.id);
+    final Task reopened = await repository.create(
+      const TaskDraft(title: 'Reopened locked task'),
+    );
+    await repository.complete(reopened.id);
+    await repository.reopen(reopened.id);
+
+    await pumpApp(tester);
+
+    for (final Task task in <Task>[completed, reopened]) {
+      final Finder row = find.descendant(
+        of: find.byKey(ValueKey<String>('task-actions-${task.id}')),
+        matching: find.byType(ListTile),
+      );
+      expect(tester.widget<ListTile>(row).onTap, isNull);
+    }
+    expect(
+      find.byTooltip('Task details locked after completion'),
+      findsNWidgets(2),
+    );
+
+    await tester.tap(find.text('Reopened locked task'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit task'), findsNothing);
+  });
+
   testWidgets('plan date can be set and cleared without changing due date', (
     tester,
   ) async {
@@ -389,14 +541,42 @@ void main() {
     final Task task = await repository.create(
       const TaskDraft(title: 'Toggle me'),
     );
+    final SemanticsHandle semantics = tester.ensureSemantics();
 
     await pumpApp(tester);
 
+    Checkbox checkbox = tester.widget(find.byType(Checkbox));
+    expect(checkbox.value, isFalse);
+    expect(checkbox.onChanged, isNotNull);
     await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
 
-    final Task? updated = await repository.getById(task.id);
-    expect(updated!.isCompleted, isTrue);
+    Task updated = (await repository.getById(task.id))!;
+    expect(updated.isCompleted, isTrue);
+    checkbox = tester.widget(find.byType(Checkbox));
+    expect(checkbox.value, isTrue);
+    expect(checkbox.onChanged, isNull);
+    final SemanticsData completedCheckbox = tester
+        .getSemantics(find.byType(Checkbox))
+        .getSemanticsData();
+    expect(completedCheckbox.label, 'Completed Toggle me');
+    expect(completedCheckbox.hasAction(SemanticsAction.tap), isFalse);
+
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    expect((await repository.getById(task.id))!.isCompleted, isTrue);
+
+    await tester.tap(find.byTooltip('Reopen Toggle me'));
+    await tester.pumpAndSettle();
+    updated = (await repository.getById(task.id))!;
+    expect(updated.isCompleted, isFalse);
+    expect(updated.areDetailsLocked, isTrue);
+    checkbox = tester.widget(find.byType(Checkbox));
+    expect(checkbox.value, isFalse);
+    expect(checkbox.onChanged, isNotNull);
+    expect(find.byTooltip('Reopen Toggle me'), findsNothing);
+
+    semantics.dispose();
   });
 
   testWidgets('deleting a task requires confirmation', (tester) async {
@@ -430,7 +610,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Gone'), findsNothing);
-    expect(find.text('No tasks yet'), findsOneWidget);
+    expect(find.text('No active tasks'), findsOneWidget);
   });
 }
 

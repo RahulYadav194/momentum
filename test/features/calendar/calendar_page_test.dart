@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,7 @@ import 'package:momentum/features/calendar/calendar_page.dart';
 import 'package:momentum/features/calendar/domain/calendar_agenda.dart';
 import 'package:momentum/features/tasks/data/task_providers.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
+import 'package:momentum/features/tasks/domain/task_history_entry.dart';
 import 'package:momentum/features/tasks/domain/task_history_event.dart';
 
 import '../../helpers/fake_task_repository.dart';
@@ -21,11 +24,16 @@ void main() {
   Future<void> pumpCalendar(
     WidgetTester tester, {
     FakeTaskRepository? repository,
+    Stream<List<Task>> Function()? taskStream,
+    Stream<List<TaskHistoryEntry>> Function()? historyStream,
+    bool settle = true,
     ThemeMode themeMode = ThemeMode.light,
     DateTime Function()? clock,
     Size size = const Size(400, 800),
     TextScaler? textScaler,
   }) async {
+    final FakeTaskRepository activeRepository =
+        repository ?? FakeTaskRepository();
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -33,8 +41,14 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          taskRepositoryProvider.overrideWithValue(
-            repository ?? FakeTaskRepository(),
+          taskRepositoryProvider.overrideWithValue(activeRepository),
+          taskListProvider.overrideWith(
+            (Ref ref) => taskStream?.call() ?? activeRepository.watchAll(),
+          ),
+          calendarHistoryProvider.overrideWith(
+            (Ref ref) =>
+                historyStream?.call() ??
+                activeRepository.watchAllHistoryWithTaskTitles(),
           ),
         ],
         child: MaterialApp(
@@ -58,8 +72,213 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump();
+      await tester.pump();
+    }
   }
+
+  testWidgets('task loading keeps available Calendar history visible', (
+    tester,
+  ) async {
+    final Task task = _task(
+      id: 'history-while-tasks-load',
+      title: 'History while tasks load',
+      plannedDate: DateTime(2026, 3, 15),
+      status: TaskStatus.completed,
+    );
+    final FakeTaskRepository repository = FakeTaskRepository(
+      tasks: <Task>[task],
+      history: <TaskHistoryEvent>[
+        _completedEvent(task.id, DateTime(2026, 3, 15, 14)),
+      ],
+      clock: () => fixedToday,
+    );
+    final StreamController<List<Task>> taskController =
+        StreamController<List<Task>>();
+    addTearDown(taskController.close);
+
+    await pumpCalendar(
+      tester,
+      repository: repository,
+      taskStream: () => taskController.stream,
+      settle: false,
+    );
+
+    expect(find.text('Loading tasks'), findsOneWidget);
+    expect(find.text('March 2026'), findsOneWidget);
+    final String historyOnlyDateLabel = tester
+        .getSemantics(
+          find.byKey(const ValueKey<String>('calendar-date-2026-3-15')),
+        )
+        .getSemanticsData()
+        .label;
+    expect(historyOnlyDateLabel, contains('1 history event'));
+    expect(historyOnlyDateLabel, isNot(contains('planned task')));
+    expect(find.text('Nothing scheduled for this date'), findsNothing);
+    expect(find.text('History'), findsOneWidget);
+    expect(find.text('History while tasks load'), findsOneWidget);
+
+    taskController.add(<Task>[task]);
+    await tester.pumpAndSettle();
+    expect(find.text('Loading tasks'), findsNothing);
+    expect(find.text('History while tasks load'), findsWidgets);
+    repository.dispose();
+  });
+
+  testWidgets('history loading keeps available Calendar tasks visible', (
+    tester,
+  ) async {
+    final Task task = _task(
+      id: 'tasks-while-history-loads',
+      title: 'Task while history loads',
+      plannedDate: DateTime(2026, 3, 15),
+    );
+    final FakeTaskRepository repository = FakeTaskRepository(
+      tasks: <Task>[task],
+      clock: () => fixedToday,
+    );
+    final StreamController<List<TaskHistoryEntry>> historyController =
+        StreamController<List<TaskHistoryEntry>>();
+    addTearDown(historyController.close);
+
+    await pumpCalendar(
+      tester,
+      repository: repository,
+      historyStream: () => historyController.stream,
+      settle: false,
+    );
+
+    expect(find.text('Loading history'), findsOneWidget);
+    expect(find.text('March 2026'), findsOneWidget);
+    final String taskOnlyDateLabel = tester
+        .getSemantics(
+          find.byKey(const ValueKey<String>('calendar-date-2026-3-15')),
+        )
+        .getSemanticsData()
+        .label;
+    expect(taskOnlyDateLabel, contains('1 planned task'));
+    expect(taskOnlyDateLabel, isNot(contains('history event')));
+    expect(find.text('Nothing scheduled for this date'), findsNothing);
+    expect(find.text(task.title), findsOneWidget);
+
+    historyController.add(<TaskHistoryEntry>[]);
+    await tester.pumpAndSettle();
+    expect(find.text('Loading history'), findsNothing);
+    expect(find.text(task.title), findsOneWidget);
+    repository.dispose();
+  });
+
+  testWidgets('task failure preserves history and retries only tasks', (
+    tester,
+  ) async {
+    final Task task = _task(
+      id: 'history-after-task-error',
+      title: 'History after task error',
+      plannedDate: DateTime(2026, 3, 15),
+      status: TaskStatus.completed,
+    );
+    final FakeTaskRepository repository = FakeTaskRepository(
+      tasks: <Task>[task],
+      history: <TaskHistoryEvent>[
+        _completedEvent(task.id, DateTime(2026, 3, 15, 14)),
+      ],
+      clock: () => fixedToday,
+    );
+    int taskLoads = 0;
+    int historyLoads = 0;
+
+    await pumpCalendar(
+      tester,
+      repository: repository,
+      taskStream: () {
+        taskLoads++;
+        return taskLoads == 1
+            ? Stream<List<Task>>.error(StateError('private task details'))
+            : repository.watchAll();
+      },
+      historyStream: () {
+        historyLoads++;
+        return repository.watchAllHistoryWithTaskTitles();
+      },
+    );
+
+    expect(
+      find.text('Could not load tasks. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private task details'), findsNothing);
+    expect(find.text('History'), findsOneWidget);
+    expect(find.text(task.title), findsOneWidget);
+    expect(find.text('Retry tasks'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Retry tasks'));
+    await tester.tap(find.text('Retry tasks'));
+    await tester.pumpAndSettle();
+
+    expect(taskLoads, 2);
+    expect(historyLoads, 1);
+    expect(find.text('Could not load tasks. Please try again.'), findsNothing);
+    expect(find.text(task.title), findsWidgets);
+    repository.dispose();
+  });
+
+  testWidgets('history failure preserves tasks and retries only history', (
+    tester,
+  ) async {
+    final Task task = _task(
+      id: 'task-after-history-error',
+      title: 'Task after history error',
+      plannedDate: DateTime(2026, 3, 15),
+    );
+    final FakeTaskRepository repository = FakeTaskRepository(
+      tasks: <Task>[task],
+      clock: () => fixedToday,
+    );
+    int taskLoads = 0;
+    int historyLoads = 0;
+
+    await pumpCalendar(
+      tester,
+      repository: repository,
+      taskStream: () {
+        taskLoads++;
+        return repository.watchAll();
+      },
+      historyStream: () {
+        historyLoads++;
+        return historyLoads == 1
+            ? Stream<List<TaskHistoryEntry>>.error(
+                StateError('private history details'),
+              )
+            : repository.watchAllHistoryWithTaskTitles();
+      },
+    );
+
+    expect(
+      find.text('Could not load history. Please try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private history details'), findsNothing);
+    expect(find.text('March 2026'), findsOneWidget);
+    expect(find.text(task.title), findsOneWidget);
+    expect(find.text('Retry history'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Retry history'));
+    await tester.tap(find.text('Retry history'));
+    await tester.pumpAndSettle();
+
+    expect(historyLoads, 2);
+    expect(taskLoads, 1);
+    expect(
+      find.text('Could not load history. Please try again.'),
+      findsNothing,
+    );
+    expect(find.text(task.title), findsOneWidget);
+    repository.dispose();
+  });
 
   testWidgets('renders, navigates months, and returns to today', (
     tester,
@@ -94,6 +313,98 @@ void main() {
     await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
     expect(find.text('March 2026'), findsOneWidget);
+    repository.dispose();
+  });
+
+  testWidgets('archived task title remains available in calendar history', (
+    tester,
+  ) async {
+    final FakeTaskRepository repository = FakeTaskRepository(
+      clock: () => fixedToday,
+    );
+    final Task task = await repository.create(
+      TaskDraft(
+        title: 'Archived task title',
+        plannedDate: DateTime(2026, 3, 15),
+      ),
+    );
+    await repository.complete(task.id);
+    await repository.archive(task.id);
+
+    await pumpCalendar(tester, repository: repository);
+
+    expect(find.text('History'), findsOneWidget);
+    expect(find.textContaining('Archived ·'), findsOneWidget);
+    expect(find.text('Planned'), findsNothing);
+    expect(find.text('Archived task title'), findsAtLeastNWidgets(1));
+    expect(
+      find.widgetWithText(ListTile, 'Archived task title'),
+      findsAtLeastNWidgets(1),
+    );
+    repository.dispose();
+  });
+
+  testWidgets('soft-deleted task title remains available in calendar history', (
+    tester,
+  ) async {
+    final FakeTaskRepository repository = FakeTaskRepository(
+      clock: () => fixedToday,
+    );
+    final Task task = await repository.create(
+      TaskDraft(
+        title: 'Soft-deleted task title',
+        plannedDate: DateTime(2026, 3, 15),
+      ),
+    );
+    await repository.delete(task.id);
+
+    await pumpCalendar(tester, repository: repository);
+
+    expect(find.text('History'), findsOneWidget);
+    expect(find.textContaining('Deleted ·'), findsOneWidget);
+    expect(find.text('Planned'), findsNothing);
+    expect(
+      find.widgetWithText(ListTile, 'Soft-deleted task title'),
+      findsAtLeastNWidgets(1),
+    );
+    repository.dispose();
+  });
+
+  testWidgets('renaming an active task updates every earlier history title', (
+    tester,
+  ) async {
+    final FakeTaskRepository repository = FakeTaskRepository(
+      clock: () => fixedToday,
+    );
+    final Task task = await repository.create(
+      TaskDraft(
+        title: 'Original task title',
+        plannedDate: DateTime(2026, 3, 15),
+      ),
+    );
+    await repository.update(
+      task.id,
+      const TaskUpdate(title: 'Current task title'),
+    );
+
+    await pumpCalendar(tester, repository: repository);
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+
+    for (final String action in <String>['Created', 'Planned']) {
+      final Finder historyRow = find.ancestor(
+        of: find.textContaining('$action ·'),
+        matching: find.byType(ListTile),
+      );
+      expect(
+        find.descendant(
+          of: historyRow,
+          matching: find.text('Current task title'),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('Original task title'), findsNothing);
     repository.dispose();
   });
 
@@ -360,7 +671,17 @@ void main() {
   testWidgets('Calendar handles narrow layout and large text scaling', (
     tester,
   ) async {
-    final FakeTaskRepository repository = FakeTaskRepository();
+    final Task task = _task(
+      id: 'narrow',
+      title: 'Narrow metadata',
+      plannedDate: DateTime(2026, 3, 15),
+      dueDate: DateTime(2026, 3, 20),
+      priority: TaskPriority.high,
+      status: TaskStatus.completed,
+    );
+    final FakeTaskRepository repository = FakeTaskRepository(
+      tasks: <Task>[task],
+    );
     await pumpCalendar(
       tester,
       repository: repository,
@@ -369,6 +690,11 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
+    expect(find.text('Narrow metadata'), findsOneWidget);
+    expect(find.byTooltip('Reopen Narrow metadata'), findsOneWidget);
+    expect(find.textContaining('Planned '), findsOneWidget);
+    expect(find.textContaining('Due '), findsOneWidget);
+    expect(find.text('High'), findsOneWidget);
     expect(
       tester
           .widget<GridView>(
@@ -403,6 +729,7 @@ void main() {
         title: 'Planned today',
         plannedDate: DateTime(2026, 3, 15),
         dueDate: DateTime(2026, 3, 15),
+        priority: TaskPriority.high,
       );
       final Task due = _task(
         id: 'due',
@@ -449,20 +776,51 @@ void main() {
         of: find.text('Planned today'),
         matching: find.byType(ListTile),
       );
+      final String formattedDate = MaterialLocalizations.of(
+        tester.element(plannedTile),
+      ).formatMediumDate(DateTime(2026, 3, 15));
       final Finder dateSummary = find.descendant(
         of: plannedTile,
-        matching: find.textContaining('Plan '),
+        matching: find.text('Planned $formattedDate'),
       );
       expect(dateSummary, findsOneWidget);
       expect(
-        tester.widget<Text>(dateSummary).data,
-        allOf(contains('Mar 15'), contains('Due')),
+        find.descendant(
+          of: plannedTile,
+          matching: find.text('Due $formattedDate'),
+        ),
+        findsOneWidget,
       );
-      expect(find.text('Completed task'), findsNWidgets(2));
+      expect(find.text('High'), findsOneWidget);
+      expect(tester.widget<Text>(dateSummary).data, 'Planned $formattedDate');
+      expect(find.text('Completed task'), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
       expect(find.text('History'), findsOneWidget);
-      expect(find.text('Deleted task'), findsOneWidget);
       expect(find.textContaining('Completed · 2:23 PM'), findsOneWidget);
+      final Finder completedHistoryRow = find.ancestor(
+        of: find.textContaining('Completed · 2:23 PM'),
+        matching: find.byType(ListTile),
+      );
+      expect(
+        find.descendant(
+          of: completedHistoryRow,
+          matching: find.text('Completed task'),
+        ),
+        findsOneWidget,
+      );
+      final Finder deletedHistoryRow = find.ancestor(
+        of: find.textContaining('Completed · 3:07 PM'),
+        matching: find.byType(ListTile),
+      );
+      expect(
+        find.descendant(
+          of: deletedHistoryRow,
+          matching: find.text('Deleted task'),
+        ),
+        findsOneWidget,
+      );
       repository.dispose();
     },
   );
@@ -508,10 +866,49 @@ void main() {
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
     expect((await repository.getById('toggle'))!.status, TaskStatus.completed);
+    final Checkbox completedCheckbox = tester.widget(
+      find.byType(Checkbox).first,
+    );
+    expect(completedCheckbox.value, isTrue);
+    expect(completedCheckbox.onChanged, isNull);
 
-    await tester.tap(find.byType(Checkbox).first);
+    await tester.tap(find.byTooltip('Reopen Toggle me'));
     await tester.pumpAndSettle();
-    expect((await repository.getById('toggle'))!.status, TaskStatus.pending);
+    final Task reopened = (await repository.getById('toggle'))!;
+    expect(reopened.status, TaskStatus.pending);
+    expect(reopened.areDetailsLocked, isTrue);
+    repository.dispose();
+  });
+
+  testWidgets('reopened task remains locked in the calendar agenda', (
+    tester,
+  ) async {
+    final Task task = _task(
+      id: 'locked-calendar',
+      title: 'Locked calendar task',
+      plannedDate: DateTime(2026, 3, 15),
+    );
+    final FakeTaskRepository repository = FakeTaskRepository(
+      tasks: <Task>[task],
+      clock: () => fixedToday,
+    );
+    await repository.complete(task.id);
+    await repository.reopen(task.id);
+
+    await pumpCalendar(tester, repository: repository);
+
+    final Finder row = find
+        .ancestor(of: find.text(task.title), matching: find.byType(ListTile))
+        .last;
+    expect(tester.widget<ListTile>(row).onTap, isNull);
+    expect(
+      find.byTooltip('Task details locked after completion'),
+      findsOneWidget,
+    );
+    final Checkbox checkbox = tester.widget(find.byType(Checkbox).first);
+    expect(checkbox.value, isFalse);
+    expect(checkbox.onChanged, isNotNull);
+    expect(find.byTooltip('Reopen Locked calendar task'), findsNothing);
     repository.dispose();
   });
 
@@ -551,11 +948,38 @@ void main() {
     );
 
     expect(find.text('Nothing scheduled for this date'), findsOneWidget);
+    expect(
+      find.text('No tasks or history are recorded for this date.'),
+      findsOneWidget,
+    );
+    expect(find.text('History'), findsNothing);
     expect(find.text('Plan a task'), findsOneWidget);
     expect(
       Theme.of(tester.element(find.text('Calendar'))).brightness,
       Brightness.dark,
     );
+    repository.dispose();
+  });
+
+  testWidgets('shows an explicit empty history state alongside tasks', (
+    tester,
+  ) async {
+    final Task task = _task(
+      id: 'without-history',
+      title: 'Task without history today',
+      plannedDate: DateTime(2026, 3, 15),
+    );
+    final FakeTaskRepository repository = FakeTaskRepository(
+      tasks: <Task>[task],
+      clock: () => fixedToday,
+    );
+
+    await pumpCalendar(tester, repository: repository);
+
+    expect(find.text(task.title), findsOneWidget);
+    expect(find.text('History'), findsOneWidget);
+    expect(find.text('No history recorded for this date.'), findsOneWidget);
+    expect(find.text('Nothing scheduled for this date'), findsNothing);
     repository.dispose();
   });
 
@@ -605,7 +1029,7 @@ void main() {
 
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(Checkbox).first);
+    await tester.tap(find.byTooltip('Reopen Update from Tasks'));
     await tester.pumpAndSettle();
     await _tapDestination(tester, 'Today');
     await tester.tap(find.byTooltip('Calendar'));
@@ -693,6 +1117,7 @@ Task _task({
   required String title,
   DateTime? plannedDate,
   DateTime? dueDate,
+  TaskPriority priority = TaskPriority.medium,
   TaskStatus status = TaskStatus.pending,
 }) {
   final DateTime now = DateTime(2026, 3, 1);
@@ -700,7 +1125,7 @@ Task _task({
     id: id,
     title: title,
     status: status,
-    priority: TaskPriority.medium,
+    priority: priority,
     plannedDate: plannedDate,
     dueDate: dueDate,
     createdAt: now,

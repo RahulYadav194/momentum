@@ -2,9 +2,13 @@ import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:momentum/core/database/app_database.dart' hide Task;
+import 'package:momentum/core/database/app_database.dart'
+    hide Task, TaskHistoryEvent;
+import 'package:momentum/core/database/tables/task_history_events.dart'
+    show TaskHistoryEventType;
 import 'package:momentum/features/tasks/data/drift_task_repository.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
+import 'package:momentum/features/tasks/domain/task_history_event.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -209,6 +213,120 @@ void main() {
       expect(persisted.dueDate, dueDate);
     });
 
+    test('rejects detail changes after completion and reopening', () async {
+      final DateTime dueDate = DateTime(2026, 12, 31);
+      final DateTime plannedDate = DateTime(2026, 12, 20);
+      final Task created = await repository.create(
+        TaskDraft(
+          title: 'Locked task',
+          description: 'Original description',
+          priority: TaskPriority.medium,
+          dueDate: dueDate,
+          plannedDate: plannedDate,
+        ),
+      );
+      await repository.complete(created.id);
+      final List<TaskUpdate> updates = <TaskUpdate>[
+        TaskUpdate(title: 'Changed title'),
+        TaskUpdate(description: 'Changed description'),
+        TaskUpdate(clearDescription: true),
+        TaskUpdate(priority: TaskPriority.high),
+        TaskUpdate(dueDate: DateTime(2027, 1, 1)),
+        TaskUpdate(clearDueDate: true),
+        TaskUpdate(plannedDate: DateTime(2026, 12, 21)),
+        TaskUpdate(clearPlannedDate: true),
+      ];
+
+      for (final TaskUpdate update in updates) {
+        await expectLater(
+          repository.update(created.id, update),
+          throwsA(isA<StateError>()),
+        );
+      }
+
+      await repository.reopen(created.id);
+      final Task reopened = (await repository.getById(created.id))!;
+      expect(reopened.areDetailsLocked, isTrue);
+      final List<String> historyIdsAfterReopening =
+          (await repository.getHistoryForTask(
+            created.id,
+          )).map((TaskHistoryEvent event) => event.id).toList();
+      for (final TaskUpdate update in updates) {
+        await expectLater(
+          repository.update(created.id, update),
+          throwsA(isA<StateError>()),
+        );
+      }
+
+      final Task persisted = (await repository.getById(created.id))!;
+      expect(persisted.title, 'Locked task');
+      expect(persisted.description, 'Original description');
+      expect(persisted.priority, TaskPriority.medium);
+      expect(persisted.dueDate, dueDate);
+      expect(persisted.plannedDate, plannedDate);
+      final List<TaskHistoryEvent> history = await repository.getHistoryForTask(
+        created.id,
+      );
+      expect(
+        history.map((TaskHistoryEvent event) => event.id),
+        unorderedEquals(historyIdsAfterReopening),
+      );
+      expect(
+        history.map((TaskHistoryEvent event) => event.eventType),
+        unorderedEquals(<TaskHistoryEventType>[
+          TaskHistoryEventType.created,
+          TaskHistoryEventType.completed,
+          TaskHistoryEventType.reopened,
+        ]),
+      );
+      expect(
+        history
+            .singleWhere(
+              (TaskHistoryEvent event) =>
+                  event.eventType == TaskHistoryEventType.created,
+            )
+            .newPlannedDate,
+        plannedDate,
+      );
+    });
+
+    test(
+      'rejects detail changes in the same update that completes a task',
+      () async {
+        final Task created = await repository.create(
+          const TaskDraft(title: 'Active task'),
+        );
+
+        await expectLater(
+          repository.update(
+            created.id,
+            const TaskUpdate(
+              title: 'Changed and completed',
+              status: TaskStatus.completed,
+            ),
+          ),
+          throwsA(isA<StateError>()),
+        );
+        expect((await repository.getById(created.id))!.isCompleted, isFalse);
+      },
+    );
+
+    test('a soft-deleted task remains unavailable to update', () async {
+      final Task created = await repository.create(
+        const TaskDraft(title: 'Deleted task'),
+      );
+      await repository.delete(created.id);
+
+      await expectLater(
+        repository.update(created.id, const TaskUpdate(title: 'Changed')),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        (await repository.getHistoryForTask(created.id)).last.eventType,
+        TaskHistoryEventType.deleted,
+      );
+    });
+
     test('clears the description with the flag', () async {
       final Task created = await repository.create(
         const TaskDraft(title: 'Task', description: 'Has a description'),
@@ -279,7 +397,7 @@ void main() {
       );
     });
 
-    test('reopen clears completedAt and resets status', () async {
+    test('reopen retains the completion marker and resets status', () async {
       final Task created = await repository.create(
         const TaskDraft(title: 'Reopen me'),
       );
@@ -288,9 +406,33 @@ void main() {
       final Task reopened = await repository.reopen(created.id);
 
       expect(reopened.isCompleted, isFalse);
-      expect(reopened.completedAt, isNull);
+      expect(reopened.completedAt, isNotNull);
+      expect(reopened.areDetailsLocked, isTrue);
       expect(reopened.status, TaskStatus.pending);
     });
+
+    test(
+      'repeating complete and reopen preserves the requested state',
+      () async {
+        final Task created = await repository.create(
+          const TaskDraft(title: 'Repeat transitions'),
+        );
+
+        final Task completed = await repository.complete(created.id);
+        final Task completedAgain = await repository.complete(created.id);
+        expect(completed.isCompleted, isTrue);
+        expect(completedAgain.isCompleted, isTrue);
+        expect(completedAgain.completedAt, isNotNull);
+
+        final Task reopened = await repository.reopen(created.id);
+        final Task reopenedAgain = await repository.reopen(created.id);
+        expect(reopened.isCompleted, isFalse);
+        expect(reopened.completedAt, isNotNull);
+        expect(reopened.areDetailsLocked, isTrue);
+        expect(reopenedAgain.status, TaskStatus.pending);
+        expect(reopenedAgain.completedAt, isNotNull);
+      },
+    );
 
     test('complete throws StateError for a nonexistent id', () async {
       expect(() => repository.complete('missing'), throwsA(isA<StateError>()));

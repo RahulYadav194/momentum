@@ -19,6 +19,7 @@ class Task {
     this.dueDate,
     this.plannedDate,
     this.deletedAt,
+    this.archivedAt,
     required this.createdAt,
     required this.updatedAt,
     this.completedAt,
@@ -48,6 +49,9 @@ class Task {
   /// When the task was soft-deleted, if ever.
   final DateTime? deletedAt;
 
+  /// When the task was archived, if ever.
+  final DateTime? archivedAt;
+
   /// When the task was first created.
   final DateTime createdAt;
 
@@ -59,6 +63,12 @@ class Task {
 
   /// Whether the task has been completed.
   bool get isCompleted => status == TaskStatus.completed;
+
+  /// Whether this task has been archived out of active task views.
+  bool get isArchived => archivedAt != null;
+
+  /// Whether this task's details are immutable after a completion.
+  bool get areDetailsLocked => isCompleted || completedAt != null;
 
   @override
   bool operator ==(Object other) =>
@@ -72,6 +82,7 @@ class Task {
           dueDate == other.dueDate &&
           plannedDate == other.plannedDate &&
           deletedAt == other.deletedAt &&
+          archivedAt == other.archivedAt &&
           createdAt == other.createdAt &&
           updatedAt == other.updatedAt &&
           completedAt == other.completedAt;
@@ -86,6 +97,7 @@ class Task {
     dueDate,
     plannedDate,
     deletedAt,
+    archivedAt,
     createdAt,
     updatedAt,
     completedAt,

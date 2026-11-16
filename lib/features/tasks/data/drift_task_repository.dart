@@ -3,6 +3,7 @@ import 'package:momentum/core/database/app_database.dart' as db;
 import 'package:momentum/core/database/tables/task_history_events.dart' as hist;
 import 'package:momentum/core/database/tables/tasks.dart' as tables;
 import 'package:momentum/features/tasks/domain/task.dart';
+import 'package:momentum/features/tasks/domain/task_history_entry.dart';
 import 'package:momentum/features/tasks/domain/task_history_event.dart';
 import 'package:momentum/features/tasks/domain/task_repository.dart';
 import 'package:uuid/uuid.dart';
@@ -50,19 +51,6 @@ class DriftTaskRepository implements TaskRepository {
               newStatus: const Value('pending'),
             ),
           );
-      if (draft.plannedDate != null) {
-        await _database
-            .into(_database.taskHistoryEvents)
-            .insert(
-              db.TaskHistoryEventsCompanion.insert(
-                id: _uuid.v4(),
-                taskId: id,
-                eventType: hist.TaskHistoryEventType.planned,
-                occurredAt: now,
-                newPlannedDate: Value(draft.plannedDate),
-              ),
-            );
-      }
     });
 
     return Task(
@@ -92,7 +80,10 @@ class DriftTaskRepository implements TaskRepository {
   Future<List<Task>> getAll() async {
     final rows =
         await (_database.select(_database.tasks)
-              ..where((tables.Tasks t) => t.deletedAt.isNull())
+              ..where(
+                (tables.Tasks t) =>
+                    t.deletedAt.isNull() & t.archivedAt.isNull(),
+              )
               ..orderBy([(tables.Tasks t) => OrderingTerm.desc(t.createdAt)]))
             .get();
     return rows.map(_toDomain).toList();
@@ -101,7 +92,9 @@ class DriftTaskRepository implements TaskRepository {
   @override
   Stream<List<Task>> watchAll() {
     return (_database.select(_database.tasks)
-          ..where((tables.Tasks t) => t.deletedAt.isNull())
+          ..where(
+            (tables.Tasks t) => t.deletedAt.isNull() & t.archivedAt.isNull(),
+          )
           ..orderBy([(tables.Tasks t) => OrderingTerm.desc(t.createdAt)]))
         .watch()
         .map((rows) => rows.map(_toDomain).toList());
@@ -117,68 +110,116 @@ class DriftTaskRepository implements TaskRepository {
 
   @override
   Future<Task> update(String id, TaskUpdate update) async {
-    final db.Task? existing =
-        await (_database.select(_database.tasks)..where(
-              (tables.Tasks t) => t.id.equals(id) & t.deletedAt.isNull(),
-            ))
-            .getSingleOrNull();
-    if (existing == null) throw StateError('Task not found: $id');
+    return _database.transaction(() async {
+      final db.Task? existing =
+          await (_database.select(_database.tasks)..where(
+                (tables.Tasks t) => t.id.equals(id) & t.deletedAt.isNull(),
+              ))
+              .getSingleOrNull();
+      if (existing == null) throw StateError('Task not found: $id');
+      if (existing.archivedAt != null) {
+        throw StateError('Archived tasks cannot be modified: $id');
+      }
 
-    final String? newTitle = update.title?.trim();
-    if (newTitle != null && newTitle.isEmpty) {
-      throw ArgumentError('Task title must not be empty.');
-    }
+      final bool changesDetails =
+          update.title != null ||
+          update.description != null ||
+          update.clearDescription ||
+          update.priority != null ||
+          update.dueDate != null ||
+          update.clearDueDate ||
+          update.plannedDate != null ||
+          update.clearPlannedDate;
+      if (changesDetails &&
+          (existing.status == tables.TaskStatus.completed ||
+              existing.completedAt != null ||
+              update.status == tables.TaskStatus.completed)) {
+        throw StateError('Task details are locked after completion: $id');
+      }
 
-    final DateTime now = DateTime.now();
-    final tables.TaskStatus newStatus = update.status ?? existing.status;
-    final DateTime? newCompletedAt = _resolveCompletedAt(
-      existing: existing.completedAt,
-      newStatus: newStatus,
-      now: now,
-    );
+      final String? newTitle = update.title?.trim();
+      if (newTitle != null && newTitle.isEmpty) {
+        throw ArgumentError('Task title must not be empty.');
+      }
 
-    final DateTime? newDueDate = update.clearDueDate
-        ? null
-        : (update.dueDate ?? existing.dueDate);
-    final DateTime? newPlannedDate = update.clearPlannedDate
-        ? null
-        : (update.plannedDate ?? existing.plannedDate);
-
-    final bool plannedChanged = newPlannedDate != existing.plannedDate;
-    final bool dueChanged = newDueDate != existing.dueDate;
-    final bool statusChanged = newStatus != existing.status;
-
-    await _database.transaction(() async {
-      await (_database.update(
-        _database.tasks,
-      )..where((tables.Tasks t) => t.id.equals(id))).write(
-        db.TasksCompanion(
-          title: newTitle == null ? const Value.absent() : Value(newTitle),
-          description: update.clearDescription
-              ? const Value(null)
-              : (update.description == null
-                    ? const Value.absent()
-                    : Value(_normalizeDescription(update.description))),
-          status: update.status == null
-              ? const Value.absent()
-              : Value(update.status!),
-          priority: update.priority == null
-              ? const Value.absent()
-              : Value(update.priority!),
-          dueDate: update.clearDueDate
-              ? const Value(null)
-              : (update.dueDate == null
-                    ? const Value.absent()
-                    : Value(update.dueDate)),
-          plannedDate: update.clearPlannedDate
-              ? const Value(null)
-              : (update.plannedDate == null
-                    ? const Value.absent()
-                    : Value(update.plannedDate)),
-          completedAt: Value(newCompletedAt),
-          updatedAt: Value(now),
-        ),
+      final DateTime now = DateTime.now();
+      final tables.TaskStatus newStatus = update.status ?? existing.status;
+      final DateTime? newCompletedAt = _resolveCompletedAt(
+        existing: existing.completedAt,
+        existingStatus: existing.status,
+        newStatus: newStatus,
+        now: now,
       );
+
+      final DateTime? newDueDate = update.clearDueDate
+          ? null
+          : (update.dueDate ?? existing.dueDate);
+      final DateTime? newPlannedDate = update.clearPlannedDate
+          ? null
+          : (update.plannedDate ?? existing.plannedDate);
+
+      final bool plannedChanged = newPlannedDate != existing.plannedDate;
+      final bool dueChanged = newDueDate != existing.dueDate;
+      final bool statusChanged = newStatus != existing.status;
+
+      final int updatedRows =
+          await (_database.update(_database.tasks)..where((tables.Tasks t) {
+                final Expression<bool> isAvailable =
+                    t.id.equals(id) &
+                    t.deletedAt.isNull() &
+                    t.archivedAt.isNull();
+                if (!changesDetails) return isAvailable;
+                return isAvailable &
+                    t.status.equals(tables.TaskStatus.pending.name) &
+                    t.completedAt.isNull();
+              }))
+              .write(
+                db.TasksCompanion(
+                  title: newTitle == null
+                      ? const Value.absent()
+                      : Value(newTitle),
+                  description: update.clearDescription
+                      ? const Value(null)
+                      : (update.description == null
+                            ? const Value.absent()
+                            : Value(_normalizeDescription(update.description))),
+                  status: update.status == null
+                      ? const Value.absent()
+                      : Value(update.status!),
+                  priority: update.priority == null
+                      ? const Value.absent()
+                      : Value(update.priority!),
+                  dueDate: update.clearDueDate
+                      ? const Value(null)
+                      : (update.dueDate == null
+                            ? const Value.absent()
+                            : Value(update.dueDate)),
+                  plannedDate: update.clearPlannedDate
+                      ? const Value(null)
+                      : (update.plannedDate == null
+                            ? const Value.absent()
+                            : Value(update.plannedDate)),
+                  completedAt: Value(newCompletedAt),
+                  updatedAt: Value(now),
+                ),
+              );
+      if (updatedRows == 0) {
+        final db.Task? current =
+            await (_database.select(_database.tasks)..where(
+                  (tables.Tasks t) => t.id.equals(id) & t.deletedAt.isNull(),
+                ))
+                .getSingleOrNull();
+        if (current == null) throw StateError('Task not found: $id');
+        if (current.archivedAt != null) {
+          throw StateError('Archived tasks cannot be modified: $id');
+        }
+        if (changesDetails &&
+            (current.status == tables.TaskStatus.completed ||
+                current.completedAt != null)) {
+          throw StateError('Task details are locked after completion: $id');
+        }
+        throw StateError('Task changed while updating: $id');
+      }
 
       if (plannedChanged) {
         await _database
@@ -229,40 +270,69 @@ class DriftTaskRepository implements TaskRepository {
               ),
             );
       }
-    });
 
-    return Task(
-      id: existing.id,
-      title: newTitle ?? existing.title,
-      description: update.clearDescription
-          ? null
-          : (update.description ?? existing.description),
-      status: newStatus,
-      priority: update.priority ?? existing.priority,
-      dueDate: newDueDate,
-      plannedDate: newPlannedDate,
-      createdAt: existing.createdAt,
-      updatedAt: now,
-      completedAt: newCompletedAt,
-    );
+      return Task(
+        id: existing.id,
+        title: newTitle ?? existing.title,
+        description: update.clearDescription
+            ? null
+            : (update.description ?? existing.description),
+        status: newStatus,
+        priority: update.priority ?? existing.priority,
+        dueDate: newDueDate,
+        plannedDate: newPlannedDate,
+        archivedAt: existing.archivedAt,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+        completedAt: newCompletedAt,
+      );
+    });
   }
 
   @override
   Future<bool> delete(String id) async {
-    final db.Task? existing =
-        await (_database.select(_database.tasks)..where(
-              (tables.Tasks t) => t.id.equals(id) & t.deletedAt.isNull(),
-            ))
-            .getSingleOrNull();
-    if (existing == null) return false;
-
     final DateTime now = DateTime.now();
-    await _database.transaction(() async {
-      await (_database.update(
-        _database.tasks,
-      )..where((tables.Tasks t) => t.id.equals(id))).write(
-        db.TasksCompanion(deletedAt: Value(now), updatedAt: Value(now)),
-      );
+    return _database.transaction(() async {
+      final db.Task? existing =
+          await (_database.select(_database.tasks)..where(
+                (tables.Tasks t) => t.id.equals(id) & t.deletedAt.isNull(),
+              ))
+              .getSingleOrNull();
+      if (existing == null) return false;
+      if (existing.archivedAt != null) {
+        throw StateError('Archived tasks cannot be deleted: $id');
+      }
+      if (existing.status == tables.TaskStatus.completed) {
+        throw StateError('Completed tasks must be archived: $id');
+      }
+
+      final int updatedRows =
+          await (_database.update(_database.tasks)..where(
+                (tables.Tasks t) =>
+                    t.id.equals(id) &
+                    t.deletedAt.isNull() &
+                    t.archivedAt.isNull() &
+                    t.status.equals(tables.TaskStatus.pending.name),
+              ))
+              .write(
+                db.TasksCompanion(deletedAt: Value(now), updatedAt: Value(now)),
+              );
+      if (updatedRows == 0) {
+        final db.Task? current =
+            await (_database.select(_database.tasks)..where(
+                  (tables.Tasks t) => t.id.equals(id) & t.deletedAt.isNull(),
+                ))
+                .getSingleOrNull();
+        if (current == null) return false;
+        if (current.archivedAt != null) {
+          throw StateError('Archived tasks cannot be deleted: $id');
+        }
+        if (current.status == tables.TaskStatus.completed) {
+          throw StateError('Completed tasks must be archived: $id');
+        }
+        return false;
+      }
+
       await _database
           .into(_database.taskHistoryEvents)
           .insert(
@@ -276,108 +346,157 @@ class DriftTaskRepository implements TaskRepository {
               previousStatus: Value(existing.status.name),
             ),
           );
+      return true;
     });
-    return true;
   }
 
   @override
-  Future<Task> complete(String id) async {
-    final db.Task? existing =
-        await (_database.select(_database.tasks)..where(
-              (tables.Tasks t) => t.id.equals(id) & t.deletedAt.isNull(),
-            ))
-            .getSingleOrNull();
-    if (existing == null) throw StateError('Task not found: $id');
-
+  Future<Task> archive(String id) async {
     final DateTime now = DateTime.now();
-    await _database.transaction(() async {
-      await (_database.update(
+    return _database.transaction(() async {
+      final int updatedRows =
+          await (_database.update(_database.tasks)..where(
+                (tables.Tasks task) =>
+                    task.id.equals(id) &
+                    task.deletedAt.isNull() &
+                    task.archivedAt.isNull() &
+                    task.status.equals(tables.TaskStatus.completed.name),
+              ))
+              .write(
+                db.TasksCompanion(
+                  archivedAt: Value(now),
+                  updatedAt: Value(now),
+                ),
+              );
+
+      if (updatedRows == 0) {
+        final db.Task? current =
+            await (_database.select(_database.tasks)..where(
+                  (tables.Tasks task) =>
+                      task.id.equals(id) & task.deletedAt.isNull(),
+                ))
+                .getSingleOrNull();
+        if (current == null) throw StateError('Task not found: $id');
+        if (current.archivedAt != null) return _toDomain(current);
+        throw StateError('Only completed tasks can be archived: $id');
+      }
+
+      final db.Task archived = await (_database.select(
         _database.tasks,
-      )..where((tables.Tasks t) => t.id.equals(id))).write(
-        db.TasksCompanion(
-          status: const Value(tables.TaskStatus.completed),
-          completedAt: Value(now),
-          updatedAt: Value(now),
-        ),
-      );
+      )..where((tables.Tasks task) => task.id.equals(id))).getSingle();
       await _database
           .into(_database.taskHistoryEvents)
           .insert(
             db.TaskHistoryEventsCompanion.insert(
               id: _uuid.v4(),
               taskId: id,
-              eventType: hist.TaskHistoryEventType.completed,
+              eventType: hist.TaskHistoryEventType.archived,
               occurredAt: now,
-              newPlannedDate: Value(existing.plannedDate),
-              newDueDate: Value(existing.dueDate),
-              previousStatus: Value(existing.status.name),
-              newStatus: const Value('completed'),
+              newPlannedDate: Value(archived.plannedDate),
+              newDueDate: Value(archived.dueDate),
+              previousStatus: Value(archived.status.name),
+              newStatus: Value(archived.status.name),
             ),
           );
+      return _toDomain(archived);
     });
-
-    return Task(
-      id: existing.id,
-      title: existing.title,
-      description: existing.description,
-      status: tables.TaskStatus.completed,
-      priority: existing.priority,
-      dueDate: existing.dueDate,
-      plannedDate: existing.plannedDate,
-      createdAt: existing.createdAt,
-      updatedAt: now,
-      completedAt: now,
-    );
   }
 
   @override
-  Future<Task> reopen(String id) async {
-    final db.Task? existing =
-        await (_database.select(_database.tasks)..where(
-              (tables.Tasks t) => t.id.equals(id) & t.deletedAt.isNull(),
-            ))
-            .getSingleOrNull();
-    if (existing == null) throw StateError('Task not found: $id');
+  Future<Task> complete(String id) => _transitionStatus(
+    id: id,
+    expectedStatus: tables.TaskStatus.pending,
+    newStatus: tables.TaskStatus.completed,
+    eventType: hist.TaskHistoryEventType.completed,
+  );
 
+  @override
+  Future<Task> reopen(String id) => _transitionStatus(
+    id: id,
+    expectedStatus: tables.TaskStatus.completed,
+    newStatus: tables.TaskStatus.pending,
+    eventType: hist.TaskHistoryEventType.reopened,
+  );
+
+  Future<Task> _transitionStatus({
+    required String id,
+    required tables.TaskStatus expectedStatus,
+    required tables.TaskStatus newStatus,
+    required hist.TaskHistoryEventType eventType,
+  }) async {
     final DateTime now = DateTime.now();
-    await _database.transaction(() async {
-      await (_database.update(
-        _database.tasks,
-      )..where((tables.Tasks t) => t.id.equals(id))).write(
-        db.TasksCompanion(
-          status: const Value(tables.TaskStatus.pending),
-          completedAt: const Value(null),
-          updatedAt: Value(now),
-        ),
-      );
+
+    return _database.transaction(() async {
+      final int updatedRows =
+          await (_database.update(_database.tasks)..where(
+                (tables.Tasks task) =>
+                    task.id.equals(id) &
+                    task.deletedAt.isNull() &
+                    task.archivedAt.isNull() &
+                    task.status.equals(expectedStatus.name),
+              ))
+              .write(
+                db.TasksCompanion(
+                  status: Value(newStatus),
+                  completedAt: newStatus == tables.TaskStatus.completed
+                      ? Value(now)
+                      : const Value.absent(),
+                  updatedAt: Value(now),
+                ),
+              );
+
+      if (updatedRows == 0) {
+        final db.Task? current =
+            await (_database.select(_database.tasks)..where(
+                  (tables.Tasks task) =>
+                      task.id.equals(id) & task.deletedAt.isNull(),
+                ))
+                .getSingleOrNull();
+        if (current == null) throw StateError('Task not found: $id');
+        if (current.status == newStatus) return _toDomain(current);
+        if (current.archivedAt != null) {
+          throw StateError('Archived tasks cannot change status: $id');
+        }
+        throw StateError('Task status changed while transitioning: $id');
+      }
+
+      final db.Task updated =
+          await (_database.select(_database.tasks)..where(
+                (tables.Tasks task) =>
+                    task.id.equals(id) & task.deletedAt.isNull(),
+              ))
+              .getSingle();
+
       await _database
           .into(_database.taskHistoryEvents)
           .insert(
             db.TaskHistoryEventsCompanion.insert(
               id: _uuid.v4(),
               taskId: id,
-              eventType: hist.TaskHistoryEventType.reopened,
+              eventType: eventType,
               occurredAt: now,
-              newPlannedDate: Value(existing.plannedDate),
-              newDueDate: Value(existing.dueDate),
-              previousStatus: Value(existing.status.name),
-              newStatus: const Value('pending'),
+              newPlannedDate: Value(updated.plannedDate),
+              newDueDate: Value(updated.dueDate),
+              previousStatus: Value(expectedStatus.name),
+              newStatus: Value(newStatus.name),
             ),
           );
-    });
 
-    return Task(
-      id: existing.id,
-      title: existing.title,
-      description: existing.description,
-      status: tables.TaskStatus.pending,
-      priority: existing.priority,
-      dueDate: existing.dueDate,
-      plannedDate: existing.plannedDate,
-      createdAt: existing.createdAt,
-      updatedAt: now,
-      completedAt: null,
-    );
+      return Task(
+        id: updated.id,
+        title: updated.title,
+        description: updated.description,
+        status: newStatus,
+        priority: updated.priority,
+        dueDate: updated.dueDate,
+        plannedDate: updated.plannedDate,
+        deletedAt: updated.deletedAt,
+        archivedAt: updated.archivedAt,
+        createdAt: updated.createdAt,
+        updatedAt: now,
+        completedAt: updated.completedAt,
+      );
+    });
   }
 
   @override
@@ -411,6 +530,29 @@ class DriftTaskRepository implements TaskRepository {
         .map((rows) => rows.map(_toHistory).toList());
   }
 
+  @override
+  Stream<List<TaskHistoryEntry>> watchAllHistoryWithTaskTitles() {
+    final query = _database.select(_database.taskHistoryEvents).join([
+      leftOuterJoin(
+        _database.tasks,
+        _database.tasks.id.equalsExp(_database.taskHistoryEvents.taskId),
+      ),
+    ])..orderBy([OrderingTerm.asc(_database.taskHistoryEvents.occurredAt)]);
+
+    return query.watch().map(
+      (rows) => rows.map((row) {
+        final db.TaskHistoryEvent event = row.readTable(
+          _database.taskHistoryEvents,
+        );
+        final db.Task? task = row.readTableOrNull(_database.tasks);
+        return TaskHistoryEntry(
+          event: _toHistory(event),
+          taskTitle: task?.title,
+        );
+      }).toList(),
+    );
+  }
+
   Task _toDomain(db.Task row) {
     return Task(
       id: row.id,
@@ -421,6 +563,7 @@ class DriftTaskRepository implements TaskRepository {
       dueDate: row.dueDate,
       plannedDate: row.plannedDate,
       deletedAt: row.deletedAt,
+      archivedAt: row.archivedAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       completedAt: row.completedAt,
@@ -454,11 +597,14 @@ class DriftTaskRepository implements TaskRepository {
 
   DateTime? _resolveCompletedAt({
     required DateTime? existing,
+    required tables.TaskStatus existingStatus,
     required tables.TaskStatus newStatus,
     required DateTime now,
   }) {
-    if (newStatus == tables.TaskStatus.completed) {
-      return existing ?? now;
+    if (existing != null) return existing;
+    if (newStatus == tables.TaskStatus.completed ||
+        existingStatus == tables.TaskStatus.completed) {
+      return now;
     }
     return null;
   }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'task.dart';
+import 'task_history_entry.dart';
 import 'task_history_event.dart';
 
 /// Contract for task persistence.
@@ -12,9 +13,11 @@ abstract class TaskRepository {
   Stream<Task?> watchById(String id);
   Future<Task> update(String id, TaskUpdate update);
   Future<bool> delete(String id);
+  Future<Task> archive(String id);
   Future<Task> complete(String id);
   Future<Task> reopen(String id);
   Future<List<TaskHistoryEvent>> getHistoryForTask(String id);
   Future<List<TaskHistoryEvent>> getAllHistory();
   Stream<List<TaskHistoryEvent>> watchAllHistory();
+  Stream<List<TaskHistoryEntry>> watchAllHistoryWithTaskTitles();
 }

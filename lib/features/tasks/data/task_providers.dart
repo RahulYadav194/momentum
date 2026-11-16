@@ -15,7 +15,7 @@ final Provider<TaskRepository> taskRepositoryProvider =
       return DriftTaskRepository(database);
     });
 
-/// A reactive stream of all tasks, ordered by creation time (newest first).
+/// A reactive stream of active tasks, ordered newest first.
 final StreamProvider<List<Task>> taskListProvider = StreamProvider<List<Task>>((
   Ref ref,
 ) {

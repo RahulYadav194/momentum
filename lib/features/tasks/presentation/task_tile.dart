@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../domain/task.dart';
+import 'task_metadata.dart';
 
 /// A single task rendered as a Material 3 list tile.
 class TaskTile extends StatelessWidget {
@@ -9,12 +10,14 @@ class TaskTile extends StatelessWidget {
     super.key,
     required this.task,
     required this.onToggle,
+    required this.onReopen,
     required this.onTap,
     required this.onDelete,
   });
 
   final Task task;
   final ValueChanged<bool> onToggle;
+  final VoidCallback onReopen;
   final VoidCallback onTap;
   final VoidCallback onDelete;
 
@@ -23,21 +26,12 @@ class TaskTile extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
 
-    final Color priorityColor = switch (task.priority) {
-      TaskPriority.low => colors.tertiary,
-      TaskPriority.medium => colors.primary,
-      TaskPriority.high => colors.error,
-    };
-    final String priorityLabel = switch (task.priority) {
-      TaskPriority.low => 'Low priority',
-      TaskPriority.medium => 'Medium priority',
-      TaskPriority.high => 'High priority',
-    };
-
     return Semantics(
       key: ValueKey<String>('task-actions-${task.id}'),
       customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
-        CustomSemanticsAction(label: 'Delete ${task.title}'): onDelete,
+        CustomSemanticsAction(
+          label: '${task.isCompleted ? 'Archive' : 'Delete'} ${task.title}',
+        ): onDelete,
       },
       child: Dismissible(
         key: ValueKey<String>(task.id),
@@ -49,17 +43,26 @@ class TaskTile extends StatelessWidget {
         background: Container(
           alignment: Alignment.centerRight,
           padding: const EdgeInsets.symmetric(horizontal: 24),
-          color: colors.errorContainer,
-          child: Icon(Icons.delete_outline, color: colors.onErrorContainer),
+          color: task.isCompleted
+              ? colors.primaryContainer
+              : colors.errorContainer,
+          child: Icon(
+            task.isCompleted ? Icons.archive_outlined : Icons.delete_outline,
+            color: task.isCompleted
+                ? colors.onPrimaryContainer
+                : colors.onErrorContainer,
+          ),
         ),
         child: ListTile(
-          onTap: onTap,
+          onTap: task.areDetailsLocked ? null : onTap,
           leading: Checkbox(
             value: task.isCompleted,
             semanticLabel: task.isCompleted
-                ? 'Mark ${task.title} as incomplete'
+                ? 'Completed ${task.title}'
                 : 'Mark ${task.title} as complete',
-            onChanged: (bool? value) => onToggle(value ?? false),
+            onChanged: task.isCompleted
+                ? null
+                : (bool? value) => onToggle(value ?? false),
           ),
           title: Text(
             task.title,
@@ -71,19 +74,24 @@ class TaskTile extends StatelessWidget {
                 : theme.textTheme.bodyLarge,
           ),
           subtitle: _buildSubtitle(context),
-          trailing: Semantics(
-            key: ValueKey<String>('task-priority-${task.id}'),
-            label: priorityLabel,
-            child: ExcludeSemantics(
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: priorityColor,
-                  shape: BoxShape.circle,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (task.areDetailsLocked)
+                const Padding(
+                  padding: EdgeInsets.only(right: 12),
+                  child: Tooltip(
+                    message: 'Task details locked after completion',
+                    child: Icon(Icons.lock_outline, size: 18),
+                  ),
                 ),
-              ),
-            ),
+              if (task.isCompleted)
+                IconButton(
+                  onPressed: onReopen,
+                  tooltip: 'Reopen ${task.title}',
+                  icon: const Icon(Icons.undo),
+                ),
+            ],
           ),
         ),
       ),
@@ -91,32 +99,14 @@ class TaskTile extends StatelessWidget {
   }
 
   Widget? _buildSubtitle(BuildContext context) {
-    final List<Widget> parts = <Widget>[];
-
-    if (task.description != null && task.description!.isNotEmpty) {
-      parts.add(Text(task.description!));
-    }
-
-    if (task.dueDate != null) {
-      parts.add(
-        Text(
-          'Due ${_formatDate(task.dueDate!)}',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      );
-    }
-
-    if (parts.isEmpty) return null;
-    if (parts.length == 1) return parts.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: parts,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (task.description != null && task.description!.isNotEmpty)
+          Text(task.description!),
+        TaskMetadata(task: task),
+      ],
     );
-  }
-
-  String _formatDate(DateTime date) {
-    final String day = date.day.toString().padLeft(2, '0');
-    final String month = date.month.toString().padLeft(2, '0');
-    return '$day/$month/${date.year}';
   }
 }

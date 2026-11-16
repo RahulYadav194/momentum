@@ -72,10 +72,16 @@ CalendarDateIndicators calendarIndicatorsForDate({
 }) {
   return CalendarDateIndicators(
     plannedTaskCount: tasks
-        .where((Task task) => isSameCalendarDate(task.plannedDate, date))
+        .where(
+          (Task task) =>
+              !task.isArchived && isSameCalendarDate(task.plannedDate, date),
+        )
         .length,
     dueTaskCount: tasks
-        .where((Task task) => isSameCalendarDate(task.dueDate, date))
+        .where(
+          (Task task) =>
+              !task.isArchived && isSameCalendarDate(task.dueDate, date),
+        )
         .length,
     historyEventCount: events
         .where(
@@ -105,6 +111,7 @@ CalendarAgenda buildCalendarAgenda({
     });
 
   for (final Task task in orderedTasks) {
+    if (task.isArchived) continue;
     if (isSameCalendarDate(task.plannedDate, date)) {
       planned.add(task);
     } else if (isSameCalendarDate(task.dueDate, date)) {

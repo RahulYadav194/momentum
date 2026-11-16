@@ -130,6 +130,35 @@ void main() {
     expect(agenda.missedTasks, isEmpty);
   });
 
+  test('archived tasks do not appear in agenda or date indicators', () {
+    final DateTime selectedDate = DateTime(2026, 3, 15);
+    final Task archived = _task(
+      id: 'archived',
+      title: 'Archived task',
+      plannedDate: selectedDate,
+      dueDate: selectedDate,
+      status: TaskStatus.completed,
+      archivedAt: selectedDate,
+    );
+
+    final CalendarAgenda agenda = buildCalendarAgenda(
+      selectedDate: selectedDate,
+      tasks: <Task>[archived],
+      events: <TaskHistoryEvent>[],
+    );
+    final CalendarDateIndicators indicators = calendarIndicatorsForDate(
+      date: selectedDate,
+      tasks: <Task>[archived],
+      events: <TaskHistoryEvent>[],
+    );
+
+    expect(agenda.plannedTasks, isEmpty);
+    expect(agenda.dueTasks, isEmpty);
+    expect(agenda.missedTasks, isEmpty);
+    expect(indicators.hasPlannedTasks, isFalse);
+    expect(indicators.hasDueTasks, isFalse);
+  });
+
   test('shows historical activity by actual occurrence date', () {
     final TaskHistoryEvent completed = _historyEvent(
       DateTime(2026, 3, 15, 16, 42),
@@ -159,6 +188,7 @@ Task _task({
   DateTime? plannedDate,
   DateTime? dueDate,
   TaskStatus status = TaskStatus.pending,
+  DateTime? archivedAt,
 }) {
   final DateTime now = DateTime(2026, 3, 1);
   return Task(
@@ -171,6 +201,7 @@ Task _task({
     createdAt: now,
     updatedAt: now,
     completedAt: status == TaskStatus.completed ? now : null,
+    archivedAt: archivedAt,
   );
 }
 

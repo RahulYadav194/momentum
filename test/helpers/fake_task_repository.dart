@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:momentum/core/database/tables/task_history_events.dart'
     show TaskHistoryEventType;
 import 'package:momentum/features/tasks/domain/task.dart';
+import 'package:momentum/features/tasks/domain/task_history_entry.dart';
 import 'package:momentum/features/tasks/domain/task_history_event.dart';
 import 'package:momentum/features/tasks/domain/task_repository.dart';
 
@@ -23,6 +24,8 @@ class FakeTaskRepository implements TaskRepository {
       StreamController<List<Task>>.broadcast();
   final StreamController<List<TaskHistoryEvent>> _historyController =
       StreamController<List<TaskHistoryEvent>>.broadcast();
+  final StreamController<List<TaskHistoryEntry>> _historyProjectionController =
+      StreamController<List<TaskHistoryEntry>>.broadcast();
 
   void _recordHistory(
     String taskId,
@@ -49,11 +52,38 @@ class FakeTaskRepository implements TaskRepository {
       ),
     );
     _historyController.add(List<TaskHistoryEvent>.unmodifiable(_history));
+    _emitHistoryProjection();
   }
 
-  void _emit() => _controller.add(
-    List<Task>.unmodifiable(_tasks.where((t) => t.deletedAt == null).toList()),
+  List<TaskHistoryEntry> _historyEntries() => _history
+      .map((TaskHistoryEvent event) {
+        String? title;
+        for (final Task task in _tasks) {
+          if (task.id == event.taskId) {
+            title = task.title;
+            break;
+          }
+        }
+        return TaskHistoryEntry(event: event, taskTitle: title);
+      })
+      .toList(growable: false);
+
+  void _emitHistoryProjection() => _historyProjectionController.add(
+    List<TaskHistoryEntry>.unmodifiable(_historyEntries()),
   );
+
+  void _emit() {
+    _controller.add(
+      List<Task>.unmodifiable(
+        _tasks
+            .where(
+              (Task task) => task.deletedAt == null && task.archivedAt == null,
+            )
+            .toList(),
+      ),
+    );
+    _emitHistoryProjection();
+  }
 
   @override
   Future<Task> create(TaskDraft draft) async {
@@ -98,7 +128,9 @@ class FakeTaskRepository implements TaskRepository {
 
   @override
   Future<List<Task>> getAll() async => List<Task>.unmodifiable(
-    _tasks.where((t) => t.deletedAt == null).toList(),
+    _tasks
+        .where((Task task) => task.deletedAt == null && task.archivedAt == null)
+        .toList(),
   );
 
   @override
@@ -108,11 +140,26 @@ class FakeTaskRepository implements TaskRepository {
     // Emit the current state immediately, like Drift's watch().
     controller.add(
       List<Task>.unmodifiable(
-        _tasks.where((Task task) => task.deletedAt == null).toList(),
+        _tasks
+            .where(
+              (Task task) => task.deletedAt == null && task.archivedAt == null,
+            )
+            .toList(),
       ),
     );
     final StreamSubscription<List<Task>> subscription = _controller.stream
         .listen(controller.add);
+    controller.onCancel = () => subscription.cancel();
+    return controller.stream;
+  }
+
+  @override
+  Stream<List<TaskHistoryEntry>> watchAllHistoryWithTaskTitles() {
+    final StreamController<List<TaskHistoryEntry>> controller =
+        StreamController<List<TaskHistoryEntry>>();
+    controller.add(List<TaskHistoryEntry>.unmodifiable(_historyEntries()));
+    final StreamSubscription<List<TaskHistoryEntry>> subscription =
+        _historyProjectionController.stream.listen(controller.add);
     controller.onCancel = () => subscription.cancel();
     return controller.stream;
   }
@@ -153,6 +200,21 @@ class FakeTaskRepository implements TaskRepository {
     if (index == -1) throw StateError('Task not found: $id');
 
     final Task existing = _tasks[index];
+    if (existing.archivedAt != null) {
+      throw StateError('Archived tasks cannot be modified: $id');
+    }
+    if (existing.areDetailsLocked &&
+        (update.title != null ||
+            update.description != null ||
+            update.clearDescription ||
+            update.priority != null ||
+            update.dueDate != null ||
+            update.clearDueDate ||
+            update.plannedDate != null ||
+            update.clearPlannedDate ||
+            update.status == TaskStatus.completed)) {
+      throw StateError('Task details are locked after completion: $id');
+    }
     final String newTitle = update.title == null
         ? existing.title
         : update.title!.trim();
@@ -172,11 +234,15 @@ class FakeTaskRepository implements TaskRepository {
       plannedDate: update.clearPlannedDate
           ? null
           : (update.plannedDate ?? existing.plannedDate),
+      archivedAt: existing.archivedAt,
       createdAt: existing.createdAt,
       updatedAt: _clock(),
-      completedAt: update.status == TaskStatus.completed
-          ? _clock()
-          : (update.status == TaskStatus.pending ? null : existing.completedAt),
+      completedAt:
+          existing.completedAt ??
+          (update.status == TaskStatus.completed ||
+                  existing.status == TaskStatus.completed
+              ? _clock()
+              : null),
     );
     _tasks[index] = updated;
     _emit();
@@ -219,6 +285,12 @@ class FakeTaskRepository implements TaskRepository {
       (Task t) => t.id == id && t.deletedAt == null,
     );
     if (index == -1) return false;
+    if (_tasks[index].archivedAt != null) {
+      throw StateError('Archived tasks cannot be deleted: $id');
+    }
+    if (_tasks[index].status == TaskStatus.completed) {
+      throw StateError('Completed tasks must be archived: $id');
+    }
     _tasks[index] = Task(
       id: _tasks[index].id,
       title: _tasks[index].title,
@@ -228,6 +300,7 @@ class FakeTaskRepository implements TaskRepository {
       dueDate: _tasks[index].dueDate,
       plannedDate: _tasks[index].plannedDate,
       deletedAt: _clock(),
+      archivedAt: _tasks[index].archivedAt,
       createdAt: _tasks[index].createdAt,
       updatedAt: _clock(),
       completedAt: _tasks[index].completedAt,
@@ -244,11 +317,56 @@ class FakeTaskRepository implements TaskRepository {
   }
 
   @override
+  Future<Task> archive(String id) async {
+    final int index = _tasks.indexWhere(
+      (Task task) => task.id == id && task.deletedAt == null,
+    );
+    if (index == -1) throw StateError('Task not found: $id');
+
+    final Task existing = _tasks[index];
+    if (existing.archivedAt != null) return existing;
+    if (existing.status != TaskStatus.completed) {
+      throw StateError('Only completed tasks can be archived: $id');
+    }
+
+    final DateTime now = _clock();
+    final Task archived = Task(
+      id: existing.id,
+      title: existing.title,
+      description: existing.description,
+      status: existing.status,
+      priority: existing.priority,
+      dueDate: existing.dueDate,
+      plannedDate: existing.plannedDate,
+      deletedAt: existing.deletedAt,
+      archivedAt: now,
+      createdAt: existing.createdAt,
+      updatedAt: now,
+      completedAt: existing.completedAt,
+    );
+    _tasks[index] = archived;
+    _emit();
+    _recordHistory(
+      id,
+      TaskHistoryEventType.archived,
+      newPlannedDate: archived.plannedDate,
+      newDueDate: archived.dueDate,
+      previousStatus: archived.status.name,
+      newStatus: archived.status.name,
+    );
+    return archived;
+  }
+
+  @override
   Future<Task> complete(String id) async {
     final int index = _tasks.indexWhere((Task t) => t.id == id);
     if (index == -1) throw StateError('Task not found: $id');
 
     final Task existing = _tasks[index];
+    if (existing.status == TaskStatus.completed) return existing;
+    if (existing.archivedAt != null) {
+      throw StateError('Archived tasks cannot change status: $id');
+    }
     final DateTime now = _clock();
     final Task completed = Task(
       id: existing.id,
@@ -258,6 +376,7 @@ class FakeTaskRepository implements TaskRepository {
       priority: existing.priority,
       dueDate: existing.dueDate,
       plannedDate: existing.plannedDate,
+      archivedAt: existing.archivedAt,
       createdAt: existing.createdAt,
       updatedAt: now,
       completedAt: now,
@@ -281,6 +400,10 @@ class FakeTaskRepository implements TaskRepository {
     if (index == -1) throw StateError('Task not found: $id');
 
     final Task existing = _tasks[index];
+    if (existing.status == TaskStatus.pending) return existing;
+    if (existing.archivedAt != null) {
+      throw StateError('Archived tasks cannot change status: $id');
+    }
     final DateTime now = _clock();
     final Task reopened = Task(
       id: existing.id,
@@ -290,9 +413,10 @@ class FakeTaskRepository implements TaskRepository {
       priority: existing.priority,
       dueDate: existing.dueDate,
       plannedDate: existing.plannedDate,
+      archivedAt: existing.archivedAt,
       createdAt: existing.createdAt,
       updatedAt: now,
-      completedAt: null,
+      completedAt: existing.completedAt ?? now,
     );
     _tasks[index] = reopened;
     _emit();
@@ -318,5 +442,6 @@ class FakeTaskRepository implements TaskRepository {
   void dispose() {
     unawaited(_controller.close());
     unawaited(_historyController.close());
+    unawaited(_historyProjectionController.close());
   }
 }

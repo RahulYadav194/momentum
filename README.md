@@ -1,171 +1,196 @@
 # Momentum
 
-Momentum is an Android-first personal productivity app built with Flutter. It
-helps you capture what matters, decide what to work on next, and see the
-progress you are making.
+Momentum is an Android-first, local-first personal productivity app built with
+Flutter. It helps people plan when they intend to work, decide what deserves
+attention today, recover from missed plans, and reflect on completed work.
 
-> **Milestone 1 — application shell.**
-> This milestone delivers the foundation the rest of the product is built on:
-> a feature-oriented project structure, Material 3 theming with a persisted
-> user preference, declarative navigation with a tabbed shell, and an
-> automated test suite that locks the theme and navigation behaviour in.
-> See [Roadmap](#roadmap) for what comes next.
+The product is designed around steady, recoverable progress: planning should
+make the next action clear, missed plans should be easy to address, and task
+history should remain understandable over time.
 
-## Features
+## Implemented functionality
 
-- **Material 3 design system** with light and dark colour schemes generated
-  from a single brand seed colour.
-- **Three theme modes** — system, light and dark. The selection is persisted
-  on the device and restored on the next launch, before the first frame is
-  drawn, so the app never flashes the wrong theme.
-- **Tabbed bottom navigation** across Today, Tasks, Goals and Progress. Each
-  tab keeps its own navigation stack, so switching away and back preserves
-  where you were.
-- **Settings** reachable from the app bar, with a full-screen theme picker.
-- **Honest empty states.** Every section explains what will appear there
-  instead of showing placeholder data.
+### Task planning
+
+- Create and edit tasks with a title, optional description, priority, Plan Date,
+  and Due Date.
+- Plan Date and Due Date are independent: Plan Date is when the user intends to
+  work; Due Date is the deadline.
+- Set Low, Medium, or High priority.
+- Browse the active task list, including completed tasks that have not been
+  archived.
+- Complete and reopen tasks. Repeating the current state is idempotent and
+  does not add another history event.
+- Task details become immutable after completion and remain locked after
+  reopening.
+- Archive completed tasks separately from soft-deleting active tasks. Both
+  operations retain the task record; archived and soft-deleted tasks are
+  excluded from active planning views.
+
+### Today dashboard
+
+- Classify active tasks into planned today, missed plans, overdue, due today,
+  suggested high-priority work, upcoming, unscheduled, and completed today.
+- Show a daily completion summary.
+- Resolve missed plans with the existing **Reschedule**, **Remove Plan Date**,
+  and **Keep in Missed Plans** actions.
+- Add tasks from the Today quick-add bar.
+
+### Calendar and history
+
+- Navigate a month in a fixed six-row, 42-day calendar grid.
+- View planned, due, and missed tasks for the selected date, with Plan Date and
+  Due Date shown independently.
+- See activity indicators and task history for the selected date.
+- Keep history append-only: task creation, planning, date changes, completion,
+  reopening, deletion, and archiving are recorded as events. Only genuine
+  lifecycle transitions add completion or reopening events.
+- Resolve historical event titles from the task's current title, including for
+  retained archived and soft-deleted task records. Titles are not snapshotted
+  into each event.
+
+### Appearance and interaction
+
+- Use Material 3 light, dark, or system theme modes; the selection is persisted
+  on the device.
+- Use semantic labels and accessible controls for task actions, priorities,
+  and Calendar dates, with keyboard and touch interaction support.
+- Show consistent loading, retry, error, and empty states. Calendar task and
+  history data load independently so an error in one does not hide available
+  content from the other.
+
+The Goals and Progress destinations currently display placeholder empty
+states; goal management and detailed progress reporting are not implemented.
 
 ## Tech stack
 
-| Concern | Choice | Version |
-| --- | --- | --- |
-| State management | [Riverpod](https://riverpod.dev) (`flutter_riverpod`) | `^3.3.2` |
-| Navigation | [GoRouter](https://pub.dev/packages/go_router) | `^17.2.3` |
-| Local persistence | [SharedPreferences](https://pub.dev/packages/shared_preferences) | `^2.5.5` |
-| Design system | Flutter Material 3 | Flutter 3.35.6 / Dart 3.9.2 |
+| Area | Technology |
+| --- | --- |
+| SDK | Flutter 3.38.9 (FVM), Dart 3.10.8 |
+| State management | Riverpod (`flutter_riverpod` 3.3.2), providers declared manually |
+| Navigation | GoRouter 17.2.3 |
+| Local database | Drift 2.31.0 on SQLite, with `drift_flutter` |
+| SQLite platform support | `sqlite3_flutter_libs` 0.5.42 |
+| Theme preferences | `shared_preferences` 2.5.5 |
+| IDs | `uuid` 4.6.0 |
 
-### Why these versions are pinned
+The Dart SDK constraint in `pubspec.yaml` is `^3.9.2`. Resolved dependency
+versions are recorded in `pubspec.lock`.
 
-The project targets **Dart 3.9.2** (Flutter 3.35.6). The current releases of
-the packages above require a newer SDK:
+## Architecture
 
-| Package | Latest release | Requires | Pinned to |
-| --- | --- | --- | --- |
-| `flutter_riverpod` | 3.4.3 | Dart 3.12 | 3.3.2 |
-| `go_router` | 18.1.1 | Dart 3.12 | 17.2.3 |
-| `shared_preferences` | 2.5.6 | Dart 3.11 | 2.5.5 |
+The code is organized by feature, with shared infrastructure in `app`, `core`,
+and `shared`:
 
-Pinning keeps the project building on the toolchain that is installed. Lift
-the pins once the SDK is upgraded.
+```text
+lib/
+├── app/                  # App widget, GoRouter, and route definitions
+├── core/
+│   ├── database/         # Drift database, tables, and migrations
+│   └── theme/            # Material 3 themes and persisted theme controller
+├── features/
+│   ├── calendar/         # Calendar grid, selected-date agenda, and history
+│   ├── goals/            # Placeholder Goals screen
+│   ├── progress/         # Placeholder Progress screen
+│   ├── settings/         # Appearance settings
+│   ├── shell/            # Stateful bottom-navigation shell
+│   ├── tasks/
+│   │   ├── data/         # DriftTaskRepository and task providers
+│   │   ├── domain/       # Task models, history types, repository contract
+│   │   └── presentation/ # Task form, tile, quick add, and actions
+│   └── today/
+│       ├── domain/       # Today task classification
+│       └── today_page.dart
+└── shared/widgets/       # Shared loading, error, and empty-state UI
 
-### A note on code generation
+test/
+├── app/
+├── core/
+├── features/
+├── helpers/
+└── shared/
+```
 
-Riverpod's code generator (`riverpod_generator` / `build_runner`) **cannot be
-resolved on Dart 3.9.2** — every candidate version pulls in an `analyzer`
-release that requires a newer `meta` than the one Flutter 3.35.6 pins. The
-providers in this project are therefore written by hand. This is a toolchain
-constraint, not a style choice, and it disappears when the SDK is upgraded.
+`TaskRepository` is the domain-facing persistence contract.
+`DriftTaskRepository` implements it with SQLite queries and transactions;
+Riverpod providers expose the repository and active-task/history streams to the
+screens. Riverpod code generation is not used.
+
+The Drift database schema is currently **version 5**. Incremental migrations
+add planning and history support, history indexes, a legacy completion-lock
+backfill, and the separate `archivedAt` field. `deletedAt` remains the
+soft-deletion marker. Archive and deletion have distinct meanings and
+timestamps.
+
+The four bottom-navigation destinations are Today, Tasks, Goals, and Progress.
+Calendar is a separate routed screen opened from Today; Settings is routed from
+the app shell. Theme preferences are loaded before the first app frame.
 
 ## Getting started
 
 ### Prerequisites
 
-- Flutter **3.35.6** (stable) or newer, with the Dart SDK bundled with it.
-  Check with `flutter --version`.
-- An Android device or emulator, and the Android toolchain configured for
-  Flutter. Check with `flutter doctor`.
+- Install [FVM](https://fvm.app/) and ensure it is available on your `PATH`.
+- For Android development, install an Android SDK and configure a device or
+  emulator. Check the setup with `fvm flutter doctor`.
 
-### Run the app
-
-```bash
-flutter pub get
-flutter run
-```
-
-The app targets Android first, but it also runs on the other platforms
-Flutter supports.
-
-### Run the tests
+The repository pins Flutter **3.38.9** in `.fvmrc`. From the repository root:
 
 ```bash
-flutter test
+fvm install
+fvm flutter doctor
+fvm flutter pub get
+fvm flutter run
 ```
 
-### Static analysis
+To build a debug Android APK:
 
 ```bash
-flutter analyze
+fvm flutter build apk --debug
 ```
 
-## Project structure
+Drift's generated database source is checked in. After changing Drift table or
+database definitions, regenerate it with:
 
-The code is organised by feature rather than by technical layer, so everything
-that belongs to a feature lives together.
-
-```
-lib/
-├── main.dart                       # Bootstraps SharedPreferences, then runs the app
-├── app/                            # Application-wide wiring
-│   ├── app.dart                    # MaterialApp.router: theme mode + router
-│   ├── router.dart                 # GoRouter configuration and route table
-│   └── routes.dart                 # Route paths and bottom navigation metadata
-├── core/                           # Cross-cutting concerns
-│   └── theme/
-│       ├── app_theme.dart          # Material 3 light and dark themes
-│       ├── theme_controller.dart   # Riverpod notifier owning the theme mode
-│       └── theme_preferences.dart  # SharedPreferences read/write
-├── features/                       # One directory per feature
-│   ├── shell/home_shell.dart       # Scaffold, app bar and bottom navigation
-│   ├── today/today_page.dart
-│   ├── tasks/tasks_page.dart
-│   ├── goals/goals_page.dart
-│   ├── progress/progress_page.dart
-│   └── settings/settings_page.dart
-└── shared/widgets/empty_state.dart # Reusable empty state placeholder
-
-test/
-├── app/
-│   ├── navigation_test.dart        # Bottom navigation and settings routing
-│   └── theme_behavior_test.dart    # Theme selection, persistence and rendering
-├── core/theme/
-│   ├── app_theme_test.dart
-│   ├── theme_controller_test.dart
-│   └── theme_preferences_test.dart
-├── helpers/test_app.dart           # Builds the app with in-memory preferences
-└── widget_test.dart                # Smoke test
+```bash
+fvm dart run build_runner build --delete-conflicting-outputs
 ```
 
-## Architecture notes
+## Tests and quality checks
 
-### State management
+Run the test suite:
 
-`flutter_riverpod` is used without code generation (see above). State lives in
-providers declared next to the code that owns them:
+```bash
+fvm flutter test
+```
 
-- `sharedPreferencesProvider` — exposes the `SharedPreferences` instance to
-  the widget tree. It is created once in `main()` and injected through
-  `ProviderScope(overrides: ...)`, so the rest of the app never deals with
-  asynchronous plugin initialisation.
-- `themeModeProvider` — a `Notifier<ThemeMode>` that reads the persisted
-  selection when it is first built and writes it back on every change.
+Run a focused test file:
 
-### Navigation
+```bash
+fvm flutter test test/features/tasks/task_repository_test.dart
+```
 
-`GoRouter` is configured with a `StatefulShellRoute.indexedStack`. Each of
-the four tabs is a branch with its own navigator, which preserves per-tab
-navigation state. The Settings screen is a root-level route outside the shell,
-so it covers the bottom navigation and is dismissed with the system back
-button.
+Run static analysis and check formatting:
 
-### Theming and persistence
+```bash
+fvm flutter analyze
+fvm dart format --output=none --set-exit-if-changed lib test
+```
 
-`AppTheme` builds the light and dark `ThemeData` from a single seed colour with
-`ColorScheme.fromSeed`. The user's choice is stored under the `theme_mode` key
-in `SharedPreferences` as the name of the `ThemeMode` enum value. Unreadable or
-unknown stored values fall back to `ThemeMode.system`, so a corrupted
-preference can never lock the user out of the app.
+Build validation for Android:
+
+```bash
+fvm flutter build apk --debug
+```
 
 ## Roadmap
 
-| Milestone | Scope |
-| --- | --- |
-| **1 — Foundation** | ✅ Project structure, Material 3 theming, persisted theme selection, tabbed navigation, settings, tests |
-| 2 | Task capture and CRUD, local persistence (SQLite) |
-| 3 | Goals and their link to tasks, progress tracking |
-| 4 | Reminders and notifications, backup and sync |
-| 5 | Accounts, cross-device sync, AI-assisted planning |
+The following are planned and are not implemented functionality:
 
-## Out of scope for Milestone 1
+- Goal creation, task-to-goal planning, and goal progress.
+- Richer progress insights, trends, streaks, and achievements.
+- Adaptive reminders and notifications.
+- AI-assisted planning.
+- Cloud synchronization and backup.
 
-Deliberately **not** part of this milestone: task CRUD, SQLite, notifications,
-Supabase, authentication and AI features.
+The Goals and Progress tabs are currently placeholders for future work.

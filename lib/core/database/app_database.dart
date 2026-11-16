@@ -24,7 +24,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'momentum'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -32,8 +32,7 @@ class AppDatabase extends _$AppDatabase {
     onCreate: (Migrator m) async {
       await m.createAll();
     },
-    // Existing installations are upgraded here. Version 1 is the initial
-    // schema, so there is nothing to migrate yet.
+    // Existing installations are upgraded here in version order.
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
         await m.addColumn(tasks, tasks.plannedDate);
@@ -47,6 +46,33 @@ class AppDatabase extends _$AppDatabase {
         await m.database.customStatement(
           'CREATE INDEX IF NOT EXISTS idx_task_history_events_occurred_at ON task_history_events(occurred_at);',
         );
+      }
+      if (from < 4) {
+        // A pending task without completion history is indistinguishable from
+        // one reopened before history existed, so leave it unchanged.
+        await m.database.customStatement('''
+          UPDATE tasks
+          SET completed_at = COALESCE(
+            (
+              SELECT MIN(occurred_at)
+              FROM task_history_events
+              WHERE task_id = tasks.id AND event_type = 'completed'
+            ),
+            updated_at
+          )
+          WHERE completed_at IS NULL
+            AND (
+              status = 'completed'
+              OR EXISTS (
+                SELECT 1
+                FROM task_history_events
+                WHERE task_id = tasks.id AND event_type = 'completed'
+              )
+            )
+        ''');
+      }
+      if (from < 5) {
+        await m.addColumn(tasks, tasks.archivedAt);
       }
     },
   );

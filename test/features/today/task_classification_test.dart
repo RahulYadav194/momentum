@@ -8,6 +8,7 @@ Task makeTask({
   DateTime? plannedDate,
   DateTime? dueDate,
   DateTime? completedAt,
+  DateTime? archivedAt,
 }) => Task(
   id: id,
   title: id,
@@ -18,6 +19,7 @@ Task makeTask({
   createdAt: DateTime(2026, 1, 1),
   updatedAt: DateTime(2026, 1, 1),
   completedAt: completedAt,
+  archivedAt: archivedAt,
 );
 
 void main() {
@@ -132,6 +134,23 @@ void main() {
       expect(sections.completedToday, isEmpty);
     },
   );
+
+  test('archived tasks are excluded from active and completed sections', () {
+    final List<Task> tasks = <Task>[
+      makeTask(
+        id: 'archived-completed',
+        status: TaskStatus.completed,
+        plannedDate: todayDate,
+        completedAt: today,
+        archivedAt: today,
+      ),
+    ];
+
+    final TodayTaskSections sections = classifyTasks(tasks, today);
+
+    expect(sections.relevantTasks, isEmpty);
+    expect(sections.completedToday, isEmpty);
+  });
 }
 
 List<String> _ids(List<Task> tasks) =>

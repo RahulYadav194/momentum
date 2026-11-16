@@ -30,8 +30,8 @@ void main() {
       expect(tasks, isEmpty);
     });
 
-    test('has schema version 3', () {
-      expect(database.schemaVersion, 3);
+    test('has schema version 5', () {
+      expect(database.schemaVersion, 5);
     });
   });
 
