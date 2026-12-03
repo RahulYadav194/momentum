@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'tables/goal_history_events.dart';
+import 'tables/goals.dart';
 import 'tables/task_history_events.dart';
 import 'tables/tasks.dart';
 
@@ -13,7 +15,7 @@ part 'app_database.g.dart';
 /// [driftDatabase], which applies the Android-specific workaround for opening
 /// sqlite3 on older Android versions. Tests can inject an in-memory
 /// [QueryExecutor] through the constructor.
-@DriftDatabase(tables: [Tasks, TaskHistoryEvents])
+@DriftDatabase(tables: [Goals, Tasks, GoalHistoryEvents, TaskHistoryEvents])
 class AppDatabase extends _$AppDatabase {
   /// Creates a database backed by [executor].
   ///
@@ -24,7 +26,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'momentum'));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -73,6 +75,27 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await m.addColumn(tasks, tasks.archivedAt);
+      }
+      if (from < 6) {
+        await m.createTable(goals);
+        await m.createTable(goalHistoryEvents);
+        await m.addColumn(tasks, tasks.goalId);
+        if (from >= 2) {
+          await m.addColumn(
+            taskHistoryEvents,
+            taskHistoryEvents.previousGoalId,
+          );
+          await m.addColumn(taskHistoryEvents, taskHistoryEvents.newGoalId);
+        }
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_tasks_goal_id ON tasks(goal_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_goal_history_events_goal_id ON goal_history_events(goal_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_goal_history_events_occurred_at ON goal_history_events(occurred_at);',
+        );
       }
     },
   );

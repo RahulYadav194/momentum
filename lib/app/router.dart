@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/calendar/calendar_page.dart';
+import '../features/goals/goal_details_page.dart';
 import '../features/goals/goals_page.dart';
 import '../features/progress/progress_page.dart';
 import '../features/settings/settings_page.dart';
@@ -74,6 +75,11 @@ GoRouter createRouter({String initialLocation = AppRoutes.today}) {
         path: AppRoutes.settings,
         builder: (BuildContext context, GoRouterState state) =>
             const SettingsPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.goalDetails,
+        builder: (BuildContext context, GoRouterState state) =>
+            GoalDetailsPage(goalId: state.pathParameters['goalId']!),
       ),
     ],
     errorBuilder: (BuildContext context, GoRouterState state) => Scaffold(

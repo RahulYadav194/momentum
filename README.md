@@ -43,11 +43,37 @@ history should remain understandable over time.
   Due Date shown independently.
 - See activity indicators and task history for the selected date.
 - Keep history append-only: task creation, planning, date changes, completion,
-  reopening, deletion, and archiving are recorded as events. Only genuine
-  lifecycle transitions add completion or reopening events.
+  reopening, deletion, archiving, and Goal assignment changes are recorded as
+  events. Created events include the initial Goal when a task is created from a
+  Goal; later Goal changes show their previous and new Goal context. Only
+  genuine lifecycle transitions add completion or reopening events.
 - Resolve historical event titles from the task's current title, including for
   retained archived and soft-deleted task records. Titles are not snapshotted
   into each event.
+
+### Goals
+
+- Create and edit Goals with a required title and optional description and
+  target date.
+- Browse Active, Completed, and Archived Goals, and open a Goal details screen.
+- View derived task completion progress and pending/completed counts on Goal
+  cards and details. Archived and soft-deleted tasks are excluded; retained
+  records remain visible separately and do not inflate progress.
+- See a neutral upcoming, today, or passed label for a Goal target date.
+- Review recent Goal lifecycle and associated-task activity from append-only
+  history, with task titles resolved from their current records.
+- Create a pending task from an Active Goal, or assign, reassign, or remove a
+  Goal from the detailed task form. Quick Add remains unassigned.
+- See associated Goal context on task metadata. Archived or completed Goals
+  remain visible as context for existing tasks but cannot receive new
+  assignments.
+- Complete, reopen, archive, and restore Goals. Goal lifecycle actions do not
+  change associated task states; confirmation explains that pending tasks stay
+  pending when completing a Goal.
+- View retained associated tasks for archived Goals in read-only mode.
+- Organize pending Goal tasks by Unplanned, Today, Upcoming, and Overdue plan;
+  filter by task status or planning category and sort by creation, Plan Date,
+  or Due Date. Completed tasks remain in a separate section.
 
 ### Appearance and interaction
 
@@ -59,8 +85,8 @@ history should remain understandable over time.
   history data load independently so an error in one does not hide available
   content from the other.
 
-The Goals and Progress destinations currently display placeholder empty
-states; goal management and detailed progress reporting are not implemented.
+The Progress destination remains a placeholder; broader progress insights are
+not implemented.
 
 ## Tech stack
 
@@ -90,7 +116,7 @@ lib/
 │   └── theme/            # Material 3 themes and persisted theme controller
 ├── features/
 │   ├── calendar/         # Calendar grid, selected-date agenda, and history
-│   ├── goals/            # Placeholder Goals screen
+│   ├── goals/            # Goal list, details, form, domain, and data
 │   ├── progress/         # Placeholder Progress screen
 │   ├── settings/         # Appearance settings
 │   ├── shell/            # Stateful bottom-navigation shell
@@ -116,11 +142,12 @@ test/
 Riverpod providers expose the repository and active-task/history streams to the
 screens. Riverpod code generation is not used.
 
-The Drift database schema is currently **version 5**. Incremental migrations
+The Drift database schema is currently **version 6**. Incremental migrations
 add planning and history support, history indexes, a legacy completion-lock
-backfill, and the separate `archivedAt` field. `deletedAt` remains the
-soft-deletion marker. Archive and deletion have distinct meanings and
-timestamps.
+backfill, the separate `archivedAt` field, Goal records and lifecycle history,
+and optional task-to-Goal assignments. Existing tasks migrate without a Goal,
+and existing task history is preserved. `deletedAt` remains the soft-deletion
+marker. Archive and deletion have distinct meanings and timestamps.
 
 The four bottom-navigation destinations are Today, Tasks, Goals, and Progress.
 Calendar is a separate routed screen opened from Today; Settings is routed from
@@ -187,10 +214,9 @@ fvm flutter build apk --debug
 
 The following are planned and are not implemented functionality:
 
-- Goal creation, task-to-goal planning, and goal progress.
 - Richer progress insights, trends, streaks, and achievements.
 - Adaptive reminders and notifications.
 - AI-assisted planning.
 - Cloud synchronization and backup.
 
-The Goals and Progress tabs are currently placeholders for future work.
+The Progress tab remains a placeholder for future work.

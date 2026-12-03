@@ -22,6 +22,8 @@ class FakeTaskRepository implements TaskRepository {
   final List<TaskHistoryEvent> _history;
   final StreamController<List<Task>> _controller =
       StreamController<List<Task>>.broadcast();
+  final StreamController<List<Task>> _goalTasksController =
+      StreamController<List<Task>>.broadcast();
   final StreamController<List<TaskHistoryEvent>> _historyController =
       StreamController<List<TaskHistoryEvent>>.broadcast();
   final StreamController<List<TaskHistoryEntry>> _historyProjectionController =
@@ -36,6 +38,8 @@ class FakeTaskRepository implements TaskRepository {
     DateTime? newDueDate,
     String? previousStatus,
     String? newStatus,
+    String? previousGoalId,
+    String? newGoalId,
   }) {
     _history.add(
       TaskHistoryEvent(
@@ -49,6 +53,8 @@ class FakeTaskRepository implements TaskRepository {
         newDueDate: newDueDate,
         previousStatus: previousStatus,
         newStatus: newStatus,
+        previousGoalId: previousGoalId,
+        newGoalId: newGoalId,
       ),
     );
     _historyController.add(List<TaskHistoryEvent>.unmodifiable(_history));
@@ -82,6 +88,7 @@ class FakeTaskRepository implements TaskRepository {
             .toList(),
       ),
     );
+    _goalTasksController.add(List<Task>.unmodifiable(_tasks));
     _emitHistoryProjection();
   }
 
@@ -96,6 +103,7 @@ class FakeTaskRepository implements TaskRepository {
       priority: draft.priority,
       dueDate: draft.dueDate,
       plannedDate: draft.plannedDate,
+      goalId: draft.goalId,
       createdAt: now,
       updatedAt: now,
     );
@@ -107,6 +115,7 @@ class FakeTaskRepository implements TaskRepository {
       newPlannedDate: task.plannedDate,
       newDueDate: task.dueDate,
       newStatus: task.status.name,
+      newGoalId: task.goalId,
     );
     if (task.plannedDate != null) {
       _recordHistory(
@@ -134,6 +143,12 @@ class FakeTaskRepository implements TaskRepository {
   );
 
   @override
+  Future<List<Task>> getTasksForGoal(String goalId) async =>
+      List<Task>.unmodifiable(
+        _tasks.where((Task task) => task.goalId == goalId),
+      );
+
+  @override
   Stream<List<Task>> watchAll() {
     final StreamController<List<Task>> controller =
         StreamController<List<Task>>();
@@ -149,6 +164,22 @@ class FakeTaskRepository implements TaskRepository {
     );
     final StreamSubscription<List<Task>> subscription = _controller.stream
         .listen(controller.add);
+    controller.onCancel = () => subscription.cancel();
+    return controller.stream;
+  }
+
+  @override
+  Stream<List<Task>> watchTasksForGoal(String goalId) {
+    final StreamController<List<Task>> controller =
+        StreamController<List<Task>>();
+    List<Task> matchingTasks() => List<Task>.unmodifiable(
+      _tasks.where((Task task) => task.goalId == goalId),
+    );
+
+    controller.add(matchingTasks());
+    final StreamSubscription<List<Task>> subscription = _goalTasksController
+        .stream
+        .listen((_) => controller.add(matchingTasks()));
     controller.onCancel = () => subscription.cancel();
     return controller.stream;
   }
@@ -203,6 +234,11 @@ class FakeTaskRepository implements TaskRepository {
     if (existing.archivedAt != null) {
       throw StateError('Archived tasks cannot be modified: $id');
     }
+    if (update.status != null) {
+      throw StateError(
+        'Task status must be changed using complete or reopen: $id',
+      );
+    }
     if (existing.areDetailsLocked &&
         (update.title != null ||
             update.description != null ||
@@ -212,7 +248,8 @@ class FakeTaskRepository implements TaskRepository {
             update.clearDueDate ||
             update.plannedDate != null ||
             update.clearPlannedDate ||
-            update.status == TaskStatus.completed)) {
+            update.goalId != null ||
+            update.clearGoalId)) {
       throw StateError('Task details are locked after completion: $id');
     }
     final String newTitle = update.title == null
@@ -226,7 +263,7 @@ class FakeTaskRepository implements TaskRepository {
       description: update.clearDescription
           ? null
           : (update.description ?? existing.description),
-      status: update.status ?? existing.status,
+      status: existing.status,
       priority: update.priority ?? existing.priority,
       dueDate: update.clearDueDate
           ? null
@@ -234,15 +271,11 @@ class FakeTaskRepository implements TaskRepository {
       plannedDate: update.clearPlannedDate
           ? null
           : (update.plannedDate ?? existing.plannedDate),
+      goalId: update.clearGoalId ? null : (update.goalId ?? existing.goalId),
       archivedAt: existing.archivedAt,
       createdAt: existing.createdAt,
       updatedAt: _clock(),
-      completedAt:
-          existing.completedAt ??
-          (update.status == TaskStatus.completed ||
-                  existing.status == TaskStatus.completed
-              ? _clock()
-              : null),
+      completedAt: existing.completedAt,
     );
     _tasks[index] = updated;
     _emit();
@@ -264,16 +297,12 @@ class FakeTaskRepository implements TaskRepository {
         newDueDate: updated.dueDate,
       );
     }
-    if (existing.status != updated.status) {
+    if (existing.goalId != updated.goalId) {
       _recordHistory(
         id,
-        updated.status == TaskStatus.completed
-            ? TaskHistoryEventType.completed
-            : TaskHistoryEventType.reopened,
-        newPlannedDate: updated.plannedDate,
-        newDueDate: updated.dueDate,
-        previousStatus: existing.status.name,
-        newStatus: updated.status.name,
+        TaskHistoryEventType.goalChanged,
+        previousGoalId: existing.goalId,
+        newGoalId: updated.goalId,
       );
     }
     return updated;
@@ -299,6 +328,7 @@ class FakeTaskRepository implements TaskRepository {
       priority: _tasks[index].priority,
       dueDate: _tasks[index].dueDate,
       plannedDate: _tasks[index].plannedDate,
+      goalId: _tasks[index].goalId,
       deletedAt: _clock(),
       archivedAt: _tasks[index].archivedAt,
       createdAt: _tasks[index].createdAt,
@@ -339,6 +369,7 @@ class FakeTaskRepository implements TaskRepository {
       dueDate: existing.dueDate,
       plannedDate: existing.plannedDate,
       deletedAt: existing.deletedAt,
+      goalId: existing.goalId,
       archivedAt: now,
       createdAt: existing.createdAt,
       updatedAt: now,
@@ -376,10 +407,11 @@ class FakeTaskRepository implements TaskRepository {
       priority: existing.priority,
       dueDate: existing.dueDate,
       plannedDate: existing.plannedDate,
+      goalId: existing.goalId,
       archivedAt: existing.archivedAt,
       createdAt: existing.createdAt,
       updatedAt: now,
-      completedAt: now,
+      completedAt: existing.completedAt ?? now,
     );
     _tasks[index] = completed;
     _emit();
@@ -413,6 +445,7 @@ class FakeTaskRepository implements TaskRepository {
       priority: existing.priority,
       dueDate: existing.dueDate,
       plannedDate: existing.plannedDate,
+      goalId: existing.goalId,
       archivedAt: existing.archivedAt,
       createdAt: existing.createdAt,
       updatedAt: now,
@@ -441,6 +474,7 @@ class FakeTaskRepository implements TaskRepository {
 
   void dispose() {
     unawaited(_controller.close());
+    unawaited(_goalTasksController.close());
     unawaited(_historyController.close());
     unawaited(_historyProjectionController.close());
   }

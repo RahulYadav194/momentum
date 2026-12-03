@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:momentum/features/goals/data/goal_providers.dart';
+import 'package:momentum/features/goals/domain/goal.dart';
 import 'package:momentum/features/tasks/data/task_providers.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
 
@@ -26,6 +28,7 @@ void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
     Stream<List<Task>> Function()? taskStream,
+    List<Goal> goals = const <Goal>[],
     bool settle = true,
   }) async {
     final preferences = await createTestPreferences(<String, Object>{});
@@ -37,6 +40,7 @@ void main() {
           taskListProvider.overrideWith(
             (Ref ref) => taskStream?.call() ?? repository.watchAll(),
           ),
+          goalListProvider.overrideWith((Ref ref) => Stream.value(goals)),
         ],
       ),
     );
@@ -394,6 +398,129 @@ void main() {
     },
   );
 
+  testWidgets(
+    'detailed creation assigns only active Goals; Quick Add is unassigned',
+    (tester) async {
+      final DateTime now = DateTime(2026, 10, 1);
+      final List<Goal> goals = <Goal>[
+        _goal('active-goal', 'Active Goal', now),
+        _goal(
+          'completed-goal',
+          'Completed Goal',
+          now,
+          status: GoalStatus.completed,
+        ),
+        _goal('archived-goal', 'Archived Goal', now, archivedAt: now),
+      ];
+      await pumpApp(tester, goals: goals);
+
+      await tester.tap(find.byTooltip('New task with details'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('task-goal-selector')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Active Goal'), findsOneWidget);
+      expect(find.text('Completed Goal'), findsNothing);
+      expect(find.text('Archived Goal'), findsNothing);
+      await tester.tap(find.text('Active Goal'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Goal task');
+      await tester.ensureVisible(find.text('Create task'));
+      await tester.tap(find.text('Create task'));
+      await tester.pumpAndSettle();
+
+      final Task created = (await repository.getAll()).single;
+      expect(created.goalId, 'active-goal');
+      expect(created.status, TaskStatus.pending);
+      expect(find.text('Goal: Active Goal'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'Quick task');
+      await tester.tap(find.byTooltip('Add task'));
+      await tester.pumpAndSettle();
+      final Task quickAdded = (await repository.getAll()).firstWhere(
+        (Task task) => task.title == 'Quick task',
+      );
+      expect(quickAdded.goalId, isNull);
+    },
+  );
+
+  testWidgets('task editing can reassign and remove a Goal', (tester) async {
+    final DateTime now = DateTime(2026, 10, 1);
+    final Goal firstGoal = _goal('first-goal', 'First Goal', now);
+    final Goal secondGoal = _goal('second-goal', 'Second Goal', now);
+    await repository.create(
+      TaskDraft(title: 'Reassign task', goalId: firstGoal.id),
+    );
+    await pumpApp(tester, goals: <Goal>[firstGoal, secondGoal]);
+
+    await tester.tap(find.text('Reassign task'));
+    await tester.pumpAndSettle();
+    final Finder selector = find.byKey(
+      const ValueKey<String>('task-goal-selector'),
+    );
+    expect(
+      tester.widget<DropdownButtonFormField<String?>>(selector).initialValue,
+      firstGoal.id,
+    );
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Second Goal'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect((await repository.getAll()).single.goalId, secondGoal.id);
+
+    await tester.tap(find.text('Reassign task'));
+    await tester.pumpAndSettle();
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No Goal'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect((await repository.getAll()).single.goalId, isNull);
+  });
+
+  testWidgets('editing retained task shows archived Goal as non-selectable', (
+    tester,
+  ) async {
+    final DateTime now = DateTime(2026, 10, 1);
+    final Goal archivedGoal = _goal(
+      'archived-goal',
+      'Past Goal',
+      now,
+      archivedAt: now,
+    );
+    await repository.create(
+      TaskDraft(title: 'Task with archived Goal', goalId: archivedGoal.id),
+    );
+    await pumpApp(tester, goals: <Goal>[archivedGoal]);
+
+    await tester.tap(find.text('Task with archived Goal'));
+    await tester.pumpAndSettle();
+    final Finder selector = find.byKey(
+      const ValueKey<String>('task-goal-selector'),
+    );
+    expect(
+      tester.widget<DropdownButtonFormField<String?>>(selector).initialValue,
+      archivedGoal.id,
+    );
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    expect(find.text('Past Goal (Archived)'), findsNWidgets(2));
+    expect(find.text('No Goal'), findsOneWidget);
+    await tester.tap(find.text('No Goal'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect((await repository.getAll()).single.goalId, isNull);
+  });
+
   testWidgets('failed detailed creation stays open with error feedback', (
     tester,
   ) async {
@@ -486,12 +613,14 @@ void main() {
       'Plan independently',
     );
 
+    await tester.ensureVisible(find.text('Add plan date'));
     await tester.tap(find.text('Add plan date'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('10').last);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Add due date'));
     await tester.tap(find.text('Add due date'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('20').last);
@@ -613,6 +742,21 @@ void main() {
     expect(find.text('No active tasks'), findsOneWidget);
   });
 }
+
+Goal _goal(
+  String id,
+  String title,
+  DateTime now, {
+  GoalStatus status = GoalStatus.active,
+  DateTime? archivedAt,
+}) => Goal(
+  id: id,
+  title: title,
+  status: status,
+  createdAt: now,
+  updatedAt: now,
+  archivedAt: archivedAt,
+);
 
 class _FailingTaskRepository extends FakeTaskRepository {
   @override

@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../goals/data/goal_providers.dart';
+import '../../goals/domain/goal.dart';
 import '../domain/task.dart';
 
 /// A bottom sheet for creating or editing a task.
-class TaskFormSheet extends StatefulWidget {
+class TaskFormSheet extends ConsumerStatefulWidget {
   const TaskFormSheet({
     super.key,
     this.initialTask,
     this.initialPlannedDate,
+    this.initialGoalId,
     required this.onSave,
   });
 
@@ -17,6 +21,9 @@ class TaskFormSheet extends StatefulWidget {
   /// The plan date prefilled when creating a task.
   final DateTime? initialPlannedDate;
 
+  /// The Goal preselected when creating a task from a Goal.
+  final String? initialGoalId;
+
   /// Called with the validated task fields.
   final Future<void> Function({
     required String title,
@@ -24,20 +31,22 @@ class TaskFormSheet extends StatefulWidget {
     required TaskPriority priority,
     DateTime? dueDate,
     DateTime? plannedDate,
+    String? goalId,
   })
   onSave;
 
   @override
-  State<TaskFormSheet> createState() => _TaskFormSheetState();
+  ConsumerState<TaskFormSheet> createState() => _TaskFormSheetState();
 }
 
-class _TaskFormSheetState extends State<TaskFormSheet> {
+class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
   late TaskPriority _priority;
   DateTime? _dueDate;
   DateTime? _plannedDate;
+  String? _goalId;
   bool _isSaving = false;
   String? _errorMessage;
 
@@ -55,6 +64,7 @@ class _TaskFormSheetState extends State<TaskFormSheet> {
     _priority = widget.initialTask?.priority ?? TaskPriority.medium;
     _dueDate = widget.initialTask?.dueDate;
     _plannedDate = widget.initialTask?.plannedDate ?? widget.initialPlannedDate;
+    _goalId = widget.initialTask?.goalId ?? widget.initialGoalId;
   }
 
   @override
@@ -82,6 +92,7 @@ class _TaskFormSheetState extends State<TaskFormSheet> {
         priority: _priority,
         dueDate: _dueDate,
         plannedDate: _plannedDate,
+        goalId: _goalId,
       );
       if (mounted) {
         FocusScope.of(context).unfocus();
@@ -127,6 +138,7 @@ class _TaskFormSheetState extends State<TaskFormSheet> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
+    final AsyncValue<List<Goal>> goalsAsync = ref.watch(goalListProvider);
 
     return Padding(
       padding: EdgeInsets.only(
@@ -173,6 +185,8 @@ class _TaskFormSheetState extends State<TaskFormSheet> {
                   border: OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 12),
+              _buildGoalSelector(goalsAsync),
               const SizedBox(height: 12),
               Text('Priority', style: theme.textTheme.labelLarge),
               const SizedBox(height: 8),
@@ -255,6 +269,7 @@ class _TaskFormSheetState extends State<TaskFormSheet> {
               ],
               const SizedBox(height: 16),
               FilledButton(
+                key: const ValueKey<String>('task-form-save'),
                 onPressed: _isSaving ? null : _submit,
                 child: _isSaving
                     ? const SizedBox(
@@ -268,6 +283,74 @@ class _TaskFormSheetState extends State<TaskFormSheet> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildGoalSelector(AsyncValue<List<Goal>> goalsAsync) {
+    final List<Goal> goals = goalsAsync.asData?.value ?? const <Goal>[];
+    final List<Goal> activeGoals = goals
+        .where((Goal goal) => goal.isActive)
+        .toList();
+    final bool selectedGoalIsActive = activeGoals.any(
+      (Goal goal) => goal.id == _goalId,
+    );
+    final List<DropdownMenuItem<String?>> items = <DropdownMenuItem<String?>>[
+      const DropdownMenuItem<String?>(value: null, child: Text('No Goal')),
+      ...activeGoals.map(
+        (Goal goal) =>
+            DropdownMenuItem<String?>(value: goal.id, child: Text(goal.title)),
+      ),
+    ];
+
+    if (_goalId != null && !selectedGoalIsActive) {
+      Goal? selectedGoal;
+      for (final Goal goal in goals) {
+        if (goal.id == _goalId) {
+          selectedGoal = goal;
+          break;
+        }
+      }
+      final String unavailableLabel = selectedGoal == null
+          ? 'Unavailable Goal'
+          : selectedGoal.isArchived
+          ? '${selectedGoal.title} (Archived)'
+          : '${selectedGoal.title} (Completed)';
+      items.add(
+        DropdownMenuItem<String?>(
+          value: _goalId,
+          enabled: false,
+          child: Text(unavailableLabel),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        DropdownButtonFormField<String?>(
+          key: const ValueKey<String>('task-goal-selector'),
+          initialValue: _goalId,
+          decoration: const InputDecoration(
+            labelText: 'Goal (optional)',
+            border: OutlineInputBorder(),
+          ),
+          items: items,
+          onChanged: (String? goalId) => setState(() => _goalId = goalId),
+        ),
+        if (goalsAsync.isLoading)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: LinearProgressIndicator(),
+          ),
+        if (goalsAsync.hasError)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => ref.invalidate(goalListProvider),
+              child: const Text('Could not load Goals. Retry'),
+            ),
+          ),
+      ],
     );
   }
 }

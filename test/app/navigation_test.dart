@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:momentum/app/router.dart';
 import 'package:momentum/app/routes.dart';
+import 'package:momentum/features/goals/data/goal_providers.dart';
+import 'package:momentum/features/goals/domain/goal.dart';
 import 'package:momentum/features/tasks/data/task_providers.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
 
@@ -20,6 +22,7 @@ void main() {
         router: router,
         overrides: [
           taskListProvider.overrideWith((Ref ref) => Stream.value(<Task>[])),
+          goalListProvider.overrideWith((Ref ref) => Stream.value(<Goal>[])),
         ],
       ),
     );
@@ -80,7 +83,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(AppBar, 'Goals'), findsOneWidget);
-      expect(find.text('No goals yet'), findsOneWidget);
+      expect(find.text('No active goals'), findsOneWidget);
     });
 
     testWidgets('switches to the Progress tab', (WidgetTester tester) async {

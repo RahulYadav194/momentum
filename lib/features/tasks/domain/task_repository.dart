@@ -9,7 +9,9 @@ abstract class TaskRepository {
   Future<Task> create(TaskDraft draft);
   Future<Task?> getById(String id);
   Future<List<Task>> getAll();
+  Future<List<Task>> getTasksForGoal(String goalId);
   Stream<List<Task>> watchAll();
+  Stream<List<Task>> watchTasksForGoal(String goalId);
   Stream<Task?> watchById(String id);
   Future<Task> update(String id, TaskUpdate update);
   Future<bool> delete(String id);

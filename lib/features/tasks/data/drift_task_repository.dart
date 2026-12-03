@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:momentum/core/database/app_database.dart' as db;
+import 'package:momentum/core/database/tables/goals.dart' as goals;
 import 'package:momentum/core/database/tables/task_history_events.dart' as hist;
 import 'package:momentum/core/database/tables/tasks.dart' as tables;
 import 'package:momentum/features/tasks/domain/task.dart';
@@ -23,6 +24,9 @@ class DriftTaskRepository implements TaskRepository {
     final String id = _uuid.v4();
 
     await _database.transaction(() async {
+      if (draft.goalId != null) {
+        await _validateAssignableGoal(draft.goalId!);
+      }
       await _database
           .into(_database.tasks)
           .insert(
@@ -34,6 +38,7 @@ class DriftTaskRepository implements TaskRepository {
               priority: Value(draft.priority),
               dueDate: Value(draft.dueDate),
               plannedDate: Value(draft.plannedDate),
+              goalId: Value(draft.goalId),
               createdAt: now,
               updatedAt: now,
             ),
@@ -49,6 +54,7 @@ class DriftTaskRepository implements TaskRepository {
               newPlannedDate: Value(draft.plannedDate),
               newDueDate: Value(draft.dueDate),
               newStatus: const Value('pending'),
+              newGoalId: Value(draft.goalId),
             ),
           );
     });
@@ -61,6 +67,7 @@ class DriftTaskRepository implements TaskRepository {
       priority: draft.priority,
       dueDate: draft.dueDate,
       plannedDate: draft.plannedDate,
+      goalId: draft.goalId,
       createdAt: now,
       updatedAt: now,
     );
@@ -90,12 +97,37 @@ class DriftTaskRepository implements TaskRepository {
   }
 
   @override
+  Future<List<Task>> getTasksForGoal(String goalId) async {
+    final rows =
+        await (_database.select(_database.tasks)
+              ..where((tables.Tasks task) => task.goalId.equals(goalId))
+              ..orderBy([
+                (tables.Tasks task) => OrderingTerm.desc(task.createdAt),
+                (tables.Tasks task) => OrderingTerm.asc(task.id),
+              ]))
+            .get();
+    return rows.map(_toDomain).toList();
+  }
+
+  @override
   Stream<List<Task>> watchAll() {
     return (_database.select(_database.tasks)
           ..where(
             (tables.Tasks t) => t.deletedAt.isNull() & t.archivedAt.isNull(),
           )
           ..orderBy([(tables.Tasks t) => OrderingTerm.desc(t.createdAt)]))
+        .watch()
+        .map((rows) => rows.map(_toDomain).toList());
+  }
+
+  @override
+  Stream<List<Task>> watchTasksForGoal(String goalId) {
+    return (_database.select(_database.tasks)
+          ..where((tables.Tasks task) => task.goalId.equals(goalId))
+          ..orderBy([
+            (tables.Tasks task) => OrderingTerm.desc(task.createdAt),
+            (tables.Tasks task) => OrderingTerm.asc(task.id),
+          ]))
         .watch()
         .map((rows) => rows.map(_toDomain).toList());
   }
@@ -120,6 +152,11 @@ class DriftTaskRepository implements TaskRepository {
       if (existing.archivedAt != null) {
         throw StateError('Archived tasks cannot be modified: $id');
       }
+      if (update.status != null) {
+        throw StateError(
+          'Task status must be changed using complete or reopen: $id',
+        );
+      }
 
       final bool changesDetails =
           update.title != null ||
@@ -129,11 +166,12 @@ class DriftTaskRepository implements TaskRepository {
           update.dueDate != null ||
           update.clearDueDate ||
           update.plannedDate != null ||
-          update.clearPlannedDate;
+          update.clearPlannedDate ||
+          update.goalId != null ||
+          update.clearGoalId;
       if (changesDetails &&
           (existing.status == tables.TaskStatus.completed ||
-              existing.completedAt != null ||
-              update.status == tables.TaskStatus.completed)) {
+              existing.completedAt != null)) {
         throw StateError('Task details are locked after completion: $id');
       }
 
@@ -143,24 +181,23 @@ class DriftTaskRepository implements TaskRepository {
       }
 
       final DateTime now = DateTime.now();
-      final tables.TaskStatus newStatus = update.status ?? existing.status;
-      final DateTime? newCompletedAt = _resolveCompletedAt(
-        existing: existing.completedAt,
-        existingStatus: existing.status,
-        newStatus: newStatus,
-        now: now,
-      );
-
       final DateTime? newDueDate = update.clearDueDate
           ? null
           : (update.dueDate ?? existing.dueDate);
       final DateTime? newPlannedDate = update.clearPlannedDate
           ? null
           : (update.plannedDate ?? existing.plannedDate);
+      final String? newGoalId = update.clearGoalId
+          ? null
+          : (update.goalId ?? existing.goalId);
 
       final bool plannedChanged = newPlannedDate != existing.plannedDate;
       final bool dueChanged = newDueDate != existing.dueDate;
-      final bool statusChanged = newStatus != existing.status;
+      final bool goalChanged = newGoalId != existing.goalId;
+
+      if (goalChanged && newGoalId != null) {
+        await _validateAssignableGoal(newGoalId);
+      }
 
       final int updatedRows =
           await (_database.update(_database.tasks)..where((tables.Tasks t) {
@@ -183,9 +220,6 @@ class DriftTaskRepository implements TaskRepository {
                       : (update.description == null
                             ? const Value.absent()
                             : Value(_normalizeDescription(update.description))),
-                  status: update.status == null
-                      ? const Value.absent()
-                      : Value(update.status!),
                   priority: update.priority == null
                       ? const Value.absent()
                       : Value(update.priority!),
@@ -199,7 +233,11 @@ class DriftTaskRepository implements TaskRepository {
                       : (update.plannedDate == null
                             ? const Value.absent()
                             : Value(update.plannedDate)),
-                  completedAt: Value(newCompletedAt),
+                  goalId: update.clearGoalId
+                      ? const Value(null)
+                      : (update.goalId == null
+                            ? const Value.absent()
+                            : Value(update.goalId)),
                   updatedAt: Value(now),
                 ),
               );
@@ -252,39 +290,35 @@ class DriftTaskRepository implements TaskRepository {
               ),
             );
       }
-      if (statusChanged) {
+      if (goalChanged) {
         await _database
             .into(_database.taskHistoryEvents)
             .insert(
               db.TaskHistoryEventsCompanion.insert(
                 id: _uuid.v4(),
                 taskId: id,
-                eventType: newStatus == tables.TaskStatus.completed
-                    ? hist.TaskHistoryEventType.completed
-                    : hist.TaskHistoryEventType.reopened,
+                eventType: hist.TaskHistoryEventType.goalChanged,
                 occurredAt: now,
-                newPlannedDate: Value(newPlannedDate),
-                newDueDate: Value(newDueDate),
-                previousStatus: Value(existing.status.name),
-                newStatus: Value(newStatus.name),
+                previousGoalId: Value(existing.goalId),
+                newGoalId: Value(newGoalId),
               ),
             );
       }
-
       return Task(
         id: existing.id,
         title: newTitle ?? existing.title,
         description: update.clearDescription
             ? null
             : (update.description ?? existing.description),
-        status: newStatus,
+        status: existing.status,
         priority: update.priority ?? existing.priority,
         dueDate: newDueDate,
         plannedDate: newPlannedDate,
+        goalId: newGoalId,
         archivedAt: existing.archivedAt,
         createdAt: existing.createdAt,
         updatedAt: now,
-        completedAt: newCompletedAt,
+        completedAt: existing.completedAt,
       );
     });
   }
@@ -427,6 +461,12 @@ class DriftTaskRepository implements TaskRepository {
     final DateTime now = DateTime.now();
 
     return _database.transaction(() async {
+      final db.Task? existing =
+          await (_database.select(_database.tasks)..where(
+                (tables.Tasks task) =>
+                    task.id.equals(id) & task.deletedAt.isNull(),
+              ))
+              .getSingleOrNull();
       final int updatedRows =
           await (_database.update(_database.tasks)..where(
                 (tables.Tasks task) =>
@@ -439,7 +479,7 @@ class DriftTaskRepository implements TaskRepository {
                 db.TasksCompanion(
                   status: Value(newStatus),
                   completedAt: newStatus == tables.TaskStatus.completed
-                      ? Value(now)
+                      ? Value(existing?.completedAt ?? now)
                       : const Value.absent(),
                   updatedAt: Value(now),
                 ),
@@ -490,6 +530,7 @@ class DriftTaskRepository implements TaskRepository {
         priority: updated.priority,
         dueDate: updated.dueDate,
         plannedDate: updated.plannedDate,
+        goalId: updated.goalId,
         deletedAt: updated.deletedAt,
         archivedAt: updated.archivedAt,
         createdAt: updated.createdAt,
@@ -562,6 +603,7 @@ class DriftTaskRepository implements TaskRepository {
       priority: row.priority,
       dueDate: row.dueDate,
       plannedDate: row.plannedDate,
+      goalId: row.goalId,
       deletedAt: row.deletedAt,
       archivedAt: row.archivedAt,
       createdAt: row.createdAt,
@@ -582,7 +624,19 @@ class DriftTaskRepository implements TaskRepository {
       newDueDate: row.newDueDate,
       previousStatus: row.previousStatus,
       newStatus: row.newStatus,
+      previousGoalId: row.previousGoalId,
+      newGoalId: row.newGoalId,
     );
+  }
+
+  Future<void> _validateAssignableGoal(String id) async {
+    final db.Goal? goal = await (_database.select(
+      _database.goals,
+    )..where((goals.Goals row) => row.id.equals(id))).getSingleOrNull();
+    if (goal == null) throw StateError('Goal not found: $id');
+    if (goal.status != goals.GoalStatus.active || goal.archivedAt != null) {
+      throw StateError('Tasks can only be assigned to active goals: $id');
+    }
   }
 
   String? _normalizeDescription(String? value) {
@@ -593,19 +647,5 @@ class DriftTaskRepository implements TaskRepository {
 
   Value<String?> _valueOrNull(String? value) {
     return Value(_normalizeDescription(value));
-  }
-
-  DateTime? _resolveCompletedAt({
-    required DateTime? existing,
-    required tables.TaskStatus existingStatus,
-    required tables.TaskStatus newStatus,
-    required DateTime now,
-  }) {
-    if (existing != null) return existing;
-    if (newStatus == tables.TaskStatus.completed ||
-        existingStatus == tables.TaskStatus.completed) {
-      return now;
-    }
-    return null;
   }
 }

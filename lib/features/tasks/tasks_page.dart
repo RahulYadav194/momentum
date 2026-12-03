@@ -90,6 +90,7 @@ class TasksPage extends ConsumerWidget {
               required TaskPriority priority,
               DateTime? dueDate,
               DateTime? plannedDate,
+              String? goalId,
             }) async {
               final TaskRepository repository = ref.read(
                 taskRepositoryProvider,
@@ -101,6 +102,7 @@ class TasksPage extends ConsumerWidget {
                   priority: priority,
                   dueDate: dueDate,
                   plannedDate: plannedDate,
+                  goalId: goalId,
                 ),
               );
             },
@@ -123,6 +125,7 @@ class TasksPage extends ConsumerWidget {
               required TaskPriority priority,
               DateTime? dueDate,
               DateTime? plannedDate,
+              String? goalId,
             }) async {
               final TaskRepository repository = ref.read(
                 taskRepositoryProvider,
@@ -139,6 +142,8 @@ class TasksPage extends ConsumerWidget {
                   plannedDate: plannedDate,
                   clearPlannedDate:
                       plannedDate == null && task.plannedDate != null,
+                  goalId: goalId,
+                  clearGoalId: goalId == null && task.goalId != null,
                 ),
               );
             },

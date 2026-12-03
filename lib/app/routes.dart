@@ -11,6 +11,13 @@ abstract final class AppRoutes {
   /// The Goals tab.
   static const String goals = '/goals';
 
+  /// The Goal details screen.
+  static const String goalDetails = '/goals/:goalId';
+
+  /// Builds the location for one Goal details screen.
+  static String goalDetailsPath(String goalId) =>
+      '/goals/${Uri.encodeComponent(goalId)}';
+
   /// The Progress tab.
   static const String progress = '/progress';
 

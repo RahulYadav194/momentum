@@ -18,6 +18,7 @@ class Task {
     required this.priority,
     this.dueDate,
     this.plannedDate,
+    this.goalId,
     this.deletedAt,
     this.archivedAt,
     required this.createdAt,
@@ -45,6 +46,9 @@ class Task {
 
   /// Optional planned work date.
   final DateTime? plannedDate;
+
+  /// Optional Goal providing context for this task.
+  final String? goalId;
 
   /// When the task was soft-deleted, if ever.
   final DateTime? deletedAt;
@@ -81,6 +85,7 @@ class Task {
           priority == other.priority &&
           dueDate == other.dueDate &&
           plannedDate == other.plannedDate &&
+          goalId == other.goalId &&
           deletedAt == other.deletedAt &&
           archivedAt == other.archivedAt &&
           createdAt == other.createdAt &&
@@ -96,6 +101,7 @@ class Task {
     priority,
     dueDate,
     plannedDate,
+    goalId,
     deletedAt,
     archivedAt,
     createdAt,
@@ -119,6 +125,7 @@ class TaskDraft {
     this.priority = TaskPriority.medium,
     this.dueDate,
     this.plannedDate,
+    this.goalId,
   });
 
   /// The task title. Surrounding whitespace is trimmed by the repository.
@@ -135,6 +142,9 @@ class TaskDraft {
 
   /// Optional planned work date.
   final DateTime? plannedDate;
+
+  /// Optional Goal providing context for this task.
+  final String? goalId;
 }
 
 /// Partial update for an existing task.
@@ -152,6 +162,8 @@ class TaskUpdate {
     this.clearDueDate = false,
     this.plannedDate,
     this.clearPlannedDate = false,
+    this.goalId,
+    this.clearGoalId = false,
     this.status,
   });
 
@@ -179,6 +191,13 @@ class TaskUpdate {
   /// When true, clears the planned date regardless of [plannedDate].
   final bool clearPlannedDate;
 
-  /// New status.
+  /// New Goal ID. A `null` value leaves the current assignment unchanged.
+  final String? goalId;
+
+  /// When true, removes the Goal assignment regardless of [goalId].
+  final bool clearGoalId;
+
+  /// A requested status change is rejected by repositories. Use the dedicated
+  /// `complete` and `reopen` lifecycle methods instead.
   final TaskStatus? status;
 }

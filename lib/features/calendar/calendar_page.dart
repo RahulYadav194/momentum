@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/database/tables/task_history_events.dart'
+    show TaskHistoryEventType;
 import '../../shared/widgets/async_state.dart';
 import '../../shared/widgets/empty_state.dart';
+import '../goals/data/goal_providers.dart';
+import '../goals/domain/goal.dart';
 import '../tasks/data/task_providers.dart';
 import '../tasks/domain/task.dart';
 import '../tasks/domain/task_history_entry.dart';
@@ -56,6 +60,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       calendarHistoryProvider,
     );
     final AsyncValue<List<Task>> tasksAsync = ref.watch(taskListProvider);
+    final AsyncValue<List<Goal>> goalsAsync = ref.watch(goalListProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Calendar')),
@@ -64,7 +69,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         icon: const Icon(Icons.add),
         label: const Text('Plan task'),
       ),
-      body: _buildCalendar(context, tasksAsync, historyAsync),
+      body: _buildCalendar(context, tasksAsync, historyAsync, goalsAsync),
     );
   }
 
@@ -72,6 +77,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     BuildContext context,
     AsyncValue<List<Task>> tasksAsync,
     AsyncValue<List<TaskHistoryEntry>> historyAsync,
+    AsyncValue<List<Goal>> goalsAsync,
   ) {
     final List<Task> tasks = tasksAsync.value ?? const <Task>[];
     final List<TaskHistoryEntry> historyEntries =
@@ -85,6 +91,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final Map<String, String> historyTitles = <String, String>{
       for (final TaskHistoryEntry entry in historyEntries)
         if (entry.taskTitle != null) entry.event.taskId: entry.taskTitle!,
+    };
+    final Map<String, Goal> historyGoals = <String, Goal>{
+      for (final Goal goal in goalsAsync.asData?.value ?? const <Goal>[])
+        goal.id: goal,
     };
     final Widget? taskStatus = tasksAsync.when(
       data: (List<Task> _) => null,
@@ -186,6 +196,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
       selectedDate: _selected,
       agenda: agenda,
       historyTitles: historyTitles,
+      historyGoals: historyGoals,
       taskStatus: taskStatus,
       historyStatus: historyStatus,
       canShowEmptyState: canShowEmptyState,
@@ -230,6 +241,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               required TaskPriority priority,
               DateTime? dueDate,
               DateTime? plannedDate,
+              String? goalId,
             }) async {
               await ref
                   .read(taskRepositoryProvider)
@@ -240,6 +252,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       priority: priority,
                       dueDate: dueDate,
                       plannedDate: plannedDate,
+                      goalId: goalId,
                     ),
                   );
             },
@@ -262,6 +275,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               required TaskPriority priority,
               DateTime? dueDate,
               DateTime? plannedDate,
+              String? goalId,
             }) async {
               await ref
                   .read(taskRepositoryProvider)
@@ -277,6 +291,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       plannedDate: plannedDate,
                       clearPlannedDate:
                           plannedDate == null && task.plannedDate != null,
+                      goalId: goalId,
+                      clearGoalId: goalId == null && task.goalId != null,
                     ),
                   );
             },
@@ -514,6 +530,7 @@ class _DayAgenda extends StatelessWidget {
     required this.selectedDate,
     required this.agenda,
     required this.historyTitles,
+    required this.historyGoals,
     required this.taskStatus,
     required this.historyStatus,
     required this.canShowEmptyState,
@@ -526,6 +543,7 @@ class _DayAgenda extends StatelessWidget {
   final DateTime selectedDate;
   final CalendarAgenda agenda;
   final Map<String, String> historyTitles;
+  final Map<String, Goal> historyGoals;
   final Widget? taskStatus;
   final Widget? historyStatus;
   final bool canShowEmptyState;
@@ -701,17 +719,25 @@ class _DayAgenda extends StatelessWidget {
         _historyHeading(context),
         ...agenda.historyEvents.map((TaskHistoryEvent event) {
           final String title = historyTitles[event.taskId] ?? 'Deleted task';
-          final String label = switch (event.eventType.name) {
-            'created' => 'Created',
-            'planned' => 'Planned',
-            'rescheduled' => 'Plan changed',
-            'deadlineChanged' => 'Deadline changed',
-            'completed' => 'Completed',
-            'reopened' => 'Reopened',
-            'deleted' => 'Deleted',
-            'archived' => 'Archived',
-            _ => 'Activity',
+          final String label = switch (event.eventType) {
+            TaskHistoryEventType.created => 'Created',
+            TaskHistoryEventType.planned => 'Planned',
+            TaskHistoryEventType.rescheduled => 'Plan changed',
+            TaskHistoryEventType.deadlineChanged => 'Deadline changed',
+            TaskHistoryEventType.completed => 'Completed',
+            TaskHistoryEventType.reopened => 'Reopened',
+            TaskHistoryEventType.deleted => 'Deleted',
+            TaskHistoryEventType.archived => 'Archived',
+            TaskHistoryEventType.goalChanged => 'Goal changed',
           };
+          final String? goalContext =
+              event.eventType == TaskHistoryEventType.goalChanged
+              ? '${_goalLabel(event.previousGoalId)} → '
+                    '${_goalLabel(event.newGoalId)}'
+              : event.eventType == TaskHistoryEventType.created &&
+                    event.newGoalId != null
+              ? 'Goal: ${_goalLabel(event.newGoalId)}'
+              : null;
           final TimeOfDay time = TimeOfDay(
             hour: event.occurredAt.hour,
             minute: event.occurredAt.minute,
@@ -722,11 +748,22 @@ class _DayAgenda extends StatelessWidget {
             title: Text(
               '$label · ${MaterialLocalizations.of(context).formatTimeOfDay(time)}',
             ),
-            subtitle: Text(title),
+            subtitle: Text(
+              goalContext == null ? title : '$title · $goalContext',
+            ),
           );
         }),
       ],
     );
+  }
+
+  String _goalLabel(String? goalId) {
+    if (goalId == null) return 'No Goal';
+    final Goal? goal = historyGoals[goalId];
+    if (goal == null) return 'Unavailable Goal';
+    if (goal.isArchived) return '${goal.title} (Archived)';
+    if (goal.isCompleted) return '${goal.title} (Completed)';
+    return goal.title;
   }
 
   Widget _emptyHistorySection(BuildContext context) => Column(

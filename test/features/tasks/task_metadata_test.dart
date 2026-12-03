@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:momentum/features/goals/data/goal_providers.dart';
+import 'package:momentum/features/goals/domain/goal.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
 import 'package:momentum/features/tasks/presentation/task_metadata.dart';
 
@@ -76,6 +79,27 @@ void main() {
     expect(find.text('Medium'), findsOneWidget);
   });
 
+  testWidgets('shows the associated Goal and retained Goal status', (
+    tester,
+  ) async {
+    final DateTime now = DateTime(2026, 10, 1);
+    final Goal archivedGoal = Goal(
+      id: 'archived-goal',
+      title: 'Reference goal',
+      status: GoalStatus.active,
+      createdAt: now,
+      updatedAt: now,
+      archivedAt: now,
+    );
+    await _pumpMetadata(
+      tester,
+      _task(id: 'goal-task', goalId: archivedGoal.id),
+      goals: <Goal>[archivedGoal],
+    );
+
+    expect(find.text('Goal: Reference goal (Archived)'), findsOneWidget);
+  });
+
   testWidgets('metadata wraps on narrow layouts with large text', (
     tester,
   ) async {
@@ -116,12 +140,22 @@ void main() {
   });
 }
 
-Future<void> _pumpMetadata(WidgetTester tester, Task task) async {
+Future<void> _pumpMetadata(
+  WidgetTester tester,
+  Task task, {
+  List<Goal> goals = const <Goal>[],
+}) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(body: TaskMetadata(task: task)),
+    ProviderScope(
+      overrides: [
+        goalListProvider.overrideWith((Ref ref) => Stream.value(goals)),
+      ],
+      child: MaterialApp(
+        home: Scaffold(body: TaskMetadata(task: task)),
+      ),
     ),
   );
+  await tester.pumpAndSettle();
 }
 
 MaterialLocalizations _localizations(WidgetTester tester) =>
@@ -131,6 +165,7 @@ Task _task({
   required String id,
   DateTime? plannedDate,
   DateTime? dueDate,
+  String? goalId,
   TaskPriority priority = TaskPriority.medium,
 }) {
   final DateTime now = DateTime(2026, 10, 1);
@@ -141,6 +176,7 @@ Task _task({
     priority: priority,
     plannedDate: plannedDate,
     dueDate: dueDate,
+    goalId: goalId,
     createdAt: now,
     updatedAt: now,
   );

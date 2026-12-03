@@ -382,6 +382,7 @@ class _TodayPageState extends ConsumerState<TodayPage>
               required TaskPriority priority,
               DateTime? dueDate,
               DateTime? plannedDate,
+              String? goalId,
             }) async {
               final TaskRepository repository = ref.read(
                 taskRepositoryProvider,
@@ -398,6 +399,8 @@ class _TodayPageState extends ConsumerState<TodayPage>
                   plannedDate: plannedDate,
                   clearPlannedDate:
                       plannedDate == null && task.plannedDate != null,
+                  goalId: goalId,
+                  clearGoalId: goalId == null && task.goalId != null,
                 ),
               );
             },

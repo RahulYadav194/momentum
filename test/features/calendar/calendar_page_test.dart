@@ -9,6 +9,8 @@ import 'package:momentum/core/database/tables/task_history_events.dart'
     show TaskHistoryEventType;
 import 'package:momentum/features/calendar/calendar_page.dart';
 import 'package:momentum/features/calendar/domain/calendar_agenda.dart';
+import 'package:momentum/features/goals/data/goal_providers.dart';
+import 'package:momentum/features/goals/domain/goal.dart';
 import 'package:momentum/features/tasks/data/task_providers.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
 import 'package:momentum/features/tasks/domain/task_history_entry.dart';
@@ -26,6 +28,7 @@ void main() {
     FakeTaskRepository? repository,
     Stream<List<Task>> Function()? taskStream,
     Stream<List<TaskHistoryEntry>> Function()? historyStream,
+    List<Goal> goals = const <Goal>[],
     bool settle = true,
     ThemeMode themeMode = ThemeMode.light,
     DateTime Function()? clock,
@@ -50,6 +53,7 @@ void main() {
                 historyStream?.call() ??
                 activeRepository.watchAllHistoryWithTaskTitles(),
           ),
+          goalListProvider.overrideWith((Ref ref) => Stream.value(goals)),
         ],
         child: MaterialApp(
           theme: ThemeData(
@@ -313,6 +317,66 @@ void main() {
     await tester.tap(find.text('Today'));
     await tester.pumpAndSettle();
     expect(find.text('March 2026'), findsOneWidget);
+    repository.dispose();
+  });
+
+  testWidgets('Calendar history shows Goal changes and safe name fallbacks', (
+    tester,
+  ) async {
+    final Goal firstGoal = _goal('first-goal', 'First Goal');
+    final Goal secondGoal = _goal('second-goal', 'Second Goal');
+    final Task task = _task(
+      id: 'goal-context-task',
+      title: 'Goal context task',
+      plannedDate: DateTime(2026, 3, 15),
+    );
+    final FakeTaskRepository repository = FakeTaskRepository(
+      tasks: <Task>[task],
+      history: <TaskHistoryEvent>[
+        TaskHistoryEvent(
+          id: 'created-with-goal',
+          taskId: task.id,
+          eventType: TaskHistoryEventType.created,
+          occurredAt: DateTime(2026, 3, 15, 9),
+          newGoalId: firstGoal.id,
+        ),
+        TaskHistoryEvent(
+          id: 'goal-change',
+          taskId: task.id,
+          eventType: TaskHistoryEventType.goalChanged,
+          occurredAt: DateTime(2026, 3, 15, 10),
+          previousGoalId: firstGoal.id,
+          newGoalId: secondGoal.id,
+        ),
+        TaskHistoryEvent(
+          id: 'missing-goal-change',
+          taskId: task.id,
+          eventType: TaskHistoryEventType.goalChanged,
+          occurredAt: DateTime(2026, 3, 15, 11),
+          previousGoalId: secondGoal.id,
+          newGoalId: 'missing-goal',
+        ),
+      ],
+      clock: () => fixedToday,
+    );
+    await pumpCalendar(
+      tester,
+      repository: repository,
+      goals: <Goal>[firstGoal, secondGoal],
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Goal context task · Goal: First Goal'), findsOneWidget);
+    expect(
+      find.text('Goal context task · First Goal → Second Goal'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Goal context task · Second Goal → Unavailable Goal'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Goal changed ·'), findsNWidgets(2));
     repository.dispose();
   });
 
@@ -1015,9 +1079,11 @@ void main() {
     await _tapDestination(tester, 'Tasks');
     await tester.tap(find.text('Update from Tasks'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.text('Plan ${today.day}/${today.month}/${today.year}'),
+    final Finder planDate = find.text(
+      'Plan ${today.day}/${today.month}/${today.year}',
     );
+    await tester.ensureVisible(planDate);
+    await tester.tap(planDate);
     await tester.pumpAndSettle();
     final DateTime nextDate = today.add(const Duration(days: 1));
     await tester.tap(find.text('${nextDate.day}').first);
@@ -1098,6 +1164,9 @@ Future<void> _pumpRoutedApp(
       overrides: [
         taskRepositoryProvider.overrideWithValue(repository),
         taskListProvider.overrideWith((Ref ref) => repository.watchAll()),
+        goalListProvider.overrideWith(
+          (Ref ref) => Stream<List<Goal>>.value(const <Goal>[]),
+        ),
       ],
       child: MaterialApp.router(routerConfig: createRouter()),
     ),
@@ -1131,6 +1200,17 @@ Task _task({
     createdAt: now,
     updatedAt: now,
     completedAt: status == TaskStatus.completed ? now : null,
+  );
+}
+
+Goal _goal(String id, String title) {
+  final DateTime now = DateTime(2026, 3, 1);
+  return Goal(
+    id: id,
+    title: title,
+    status: GoalStatus.active,
+    createdAt: now,
+    updatedAt: now,
   );
 }
 

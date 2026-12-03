@@ -10,6 +10,7 @@ enum TaskHistoryEventType {
   reopened,
   deleted,
   archived,
+  goalChanged,
 }
 
 /// The 	ask_history_events table.
@@ -28,6 +29,8 @@ class TaskHistoryEvents extends Table {
   DateTimeColumn get newDueDate => dateTime().nullable()();
   TextColumn get previousStatus => text().nullable()();
   TextColumn get newStatus => text().nullable()();
+  TextColumn get previousGoalId => text().nullable()();
+  TextColumn get newGoalId => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

@@ -14,6 +14,8 @@ class TaskHistoryEvent {
     this.newDueDate,
     this.previousStatus,
     this.newStatus,
+    this.previousGoalId,
+    this.newGoalId,
   });
 
   final String id;
@@ -26,4 +28,6 @@ class TaskHistoryEvent {
   final DateTime? newDueDate;
   final String? previousStatus;
   final String? newStatus;
+  final String? previousGoalId;
+  final String? newGoalId;
 }

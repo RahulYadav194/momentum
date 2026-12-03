@@ -243,15 +243,206 @@ void main() {
     },
   );
 
+  test(
+    'migrates schema v5 without assigning tasks or rewriting history',
+    () async {
+      final AppDatabase database = AppDatabase(_versionFiveDatabase());
+      addTearDown(database.close);
+
+      expect(database.schemaVersion, 6);
+      final tasks = await database.select(database.tasks).get();
+      expect(tasks, hasLength(3));
+      expect(tasks.map((task) => task.goalId), everyElement(isNull));
+      expect(
+        tasks.singleWhere((task) => task.id == 'archived-v5').archivedAt,
+        DateTime(2026, 10, 27, 9),
+      );
+      expect(
+        tasks.singleWhere((task) => task.id == 'deleted-v5').deletedAt,
+        DateTime(2026, 10, 26, 9),
+      );
+      expect(await database.select(database.goals).get(), isEmpty);
+      expect(await database.select(database.goalHistoryEvents).get(), isEmpty);
+
+      final events = await database.select(database.taskHistoryEvents).get();
+      expect(
+        events.map(_historySnapshot),
+        unorderedEquals(<_HistorySnapshot>[
+          (
+            id: 'created-v5',
+            taskId: 'active-v5',
+            eventType: TaskHistoryEventType.created,
+            occurredAt: DateTime(2026, 10, 20, 9),
+            previousPlannedDate: null,
+            newPlannedDate: null,
+            previousDueDate: null,
+            newDueDate: null,
+            previousStatus: null,
+            newStatus: 'pending',
+          ),
+          (
+            id: 'planned-v5-a',
+            taskId: 'active-v5',
+            eventType: TaskHistoryEventType.planned,
+            occurredAt: DateTime(2026, 10, 21, 9),
+            previousPlannedDate: null,
+            newPlannedDate: DateTime(2026, 10, 25),
+            previousDueDate: null,
+            newDueDate: null,
+            previousStatus: null,
+            newStatus: null,
+          ),
+          (
+            id: 'planned-v5-b',
+            taskId: 'active-v5',
+            eventType: TaskHistoryEventType.planned,
+            occurredAt: DateTime(2026, 10, 22, 9),
+            previousPlannedDate: null,
+            newPlannedDate: DateTime(2026, 10, 25),
+            previousDueDate: null,
+            newDueDate: null,
+            previousStatus: null,
+            newStatus: null,
+          ),
+        ]),
+      );
+      expect(
+        events.map((event) => (event.previousGoalId, event.newGoalId)),
+        everyElement((null, null)),
+      );
+      await _expectHistoryIndexes(database);
+    },
+  );
+
   test('fresh databases have the current schema and history indexes', () async {
     final AppDatabase database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
 
-    expect(database.schemaVersion, 5);
+    expect(database.schemaVersion, 6);
     expect(await database.select(database.tasks).get(), isEmpty);
+    expect(await database.select(database.goals).get(), isEmpty);
     expect(await database.select(database.taskHistoryEvents).get(), isEmpty);
+    expect(await database.select(database.goalHistoryEvents).get(), isEmpty);
     await _expectHistoryIndexes(database);
   });
+}
+
+drift.QueryExecutor _versionFiveDatabase() {
+  return NativeDatabase.memory(
+    setup: (database) {
+      database.execute('''
+        CREATE TABLE tasks (
+          id TEXT NOT NULL PRIMARY KEY,
+          title TEXT NOT NULL,
+          description TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          priority TEXT NOT NULL DEFAULT 'medium',
+          due_date INTEGER,
+          planned_date INTEGER,
+          deleted_at INTEGER,
+          archived_at INTEGER,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          completed_at INTEGER
+        )
+      ''');
+      database.execute('''
+        CREATE TABLE task_history_events (
+          id TEXT NOT NULL PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          occurred_at INTEGER NOT NULL,
+          previous_planned_date INTEGER,
+          new_planned_date INTEGER,
+          previous_due_date INTEGER,
+          new_due_date INTEGER,
+          previous_status TEXT,
+          new_status TEXT
+        )
+      ''');
+      database.execute(
+        'CREATE INDEX idx_task_history_events_task_id ON task_history_events(task_id)',
+      );
+      database.execute(
+        'CREATE INDEX idx_task_history_events_occurred_at ON task_history_events(occurred_at)',
+      );
+      database.execute(
+        '''
+        INSERT INTO tasks (
+          id, title, status, priority, planned_date, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''',
+        <Object?>[
+          'active-v5',
+          'Existing active task',
+          'pending',
+          'medium',
+          _dateSeconds(DateTime(2026, 10, 25)),
+          _dateSeconds(DateTime(2026, 10, 20, 9)),
+          _dateSeconds(DateTime(2026, 10, 22, 9)),
+        ],
+      );
+      database.execute(
+        '''
+        INSERT INTO tasks (
+          id, title, status, priority, archived_at, created_at, updated_at,
+          completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ''',
+        <Object?>[
+          'archived-v5',
+          'Existing archived task',
+          'completed',
+          'high',
+          _dateSeconds(DateTime(2026, 10, 27, 9)),
+          _dateSeconds(DateTime(2026, 10, 20, 9)),
+          _dateSeconds(DateTime(2026, 10, 27, 9)),
+          _dateSeconds(DateTime(2026, 10, 26, 9)),
+        ],
+      );
+      database.execute(
+        '''
+        INSERT INTO tasks (
+          id, title, status, priority, deleted_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''',
+        <Object?>[
+          'deleted-v5',
+          'Existing deleted task',
+          'pending',
+          'medium',
+          _dateSeconds(DateTime(2026, 10, 26, 9)),
+          _dateSeconds(DateTime(2026, 10, 20, 9)),
+          _dateSeconds(DateTime(2026, 10, 26, 9)),
+        ],
+      );
+      for (final (String id, String eventType, DateTime occurredAt)
+          in <(String, String, DateTime)>[
+            ('created-v5', 'created', DateTime(2026, 10, 20, 9)),
+            ('planned-v5-a', 'planned', DateTime(2026, 10, 21, 9)),
+            ('planned-v5-b', 'planned', DateTime(2026, 10, 22, 9)),
+          ]) {
+        database.execute(
+          '''
+          INSERT INTO task_history_events (
+            id, task_id, event_type, occurred_at, new_planned_date, new_status
+          ) VALUES (?, ?, ?, ?, ?, ?)
+          ''',
+          <Object?>[
+            id,
+            'active-v5',
+            eventType,
+            _dateSeconds(occurredAt),
+            eventType == 'planned'
+                ? _dateSeconds(DateTime(2026, 10, 25))
+                : null,
+            eventType == 'created' ? 'pending' : null,
+          ],
+        );
+      }
+      database.execute('PRAGMA user_version = 5');
+    },
+  );
 }
 
 drift.QueryExecutor _versionFourDatabase() {
@@ -672,6 +863,9 @@ Future<void> _expectHistoryIndexes(AppDatabase database) async {
 
   expect(indexes, contains('idx_task_history_events_task_id'));
   expect(indexes, contains('idx_task_history_events_occurred_at'));
+  expect(indexes, contains('idx_tasks_goal_id'));
+  expect(indexes, contains('idx_goal_history_events_goal_id'));
+  expect(indexes, contains('idx_goal_history_events_occurred_at'));
 }
 
 int _dateSeconds(DateTime date) => date.millisecondsSinceEpoch ~/ 1000;

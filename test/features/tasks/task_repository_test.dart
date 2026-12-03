@@ -311,6 +311,67 @@ void main() {
       },
     );
 
+    test('generic updates cannot complete or reopen a task', () async {
+      final Task created = await repository.create(
+        const TaskDraft(title: 'Use lifecycle methods'),
+      );
+
+      await expectLater(
+        repository.update(
+          created.id,
+          const TaskUpdate(status: TaskStatus.completed),
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        (await repository.getById(created.id))!.status,
+        TaskStatus.pending,
+      );
+      expect(await repository.getHistoryForTask(created.id), hasLength(1));
+
+      final Task completed = await repository.complete(created.id);
+      final DateTime originalCompletedAt = completed.completedAt!;
+      await expectLater(
+        repository.update(
+          created.id,
+          const TaskUpdate(status: TaskStatus.pending),
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        (await repository.getById(created.id))!.status,
+        TaskStatus.completed,
+      );
+
+      final Task reopened = await repository.reopen(created.id);
+      expect(reopened.status, TaskStatus.pending);
+      expect(reopened.completedAt, originalCompletedAt);
+      final Task completedAgain = await repository.complete(created.id);
+      expect(completedAgain.completedAt, originalCompletedAt);
+      expect(
+        (await repository.complete(created.id)).completedAt,
+        originalCompletedAt,
+      );
+      expect(
+        (await repository.reopen(created.id)).completedAt,
+        originalCompletedAt,
+      );
+
+      final List<TaskHistoryEvent> history = await repository.getHistoryForTask(
+        created.id,
+      );
+      expect(
+        history.map((TaskHistoryEvent event) => event.eventType),
+        <TaskHistoryEventType>[
+          TaskHistoryEventType.created,
+          TaskHistoryEventType.completed,
+          TaskHistoryEventType.reopened,
+          TaskHistoryEventType.completed,
+          TaskHistoryEventType.reopened,
+        ],
+      );
+    });
+
     test('a soft-deleted task remains unavailable to update', () async {
       final Task created = await repository.create(
         const TaskDraft(title: 'Deleted task'),
@@ -390,6 +451,7 @@ void main() {
 
       expect(completed.isCompleted, isTrue);
       expect(completed.completedAt, isNotNull);
+      expect(completed.areDetailsLocked, isTrue);
       expect(
         completed.updatedAt.isAfter(created.updatedAt) ||
             completed.updatedAt == created.updatedAt,
@@ -401,14 +463,46 @@ void main() {
       final Task created = await repository.create(
         const TaskDraft(title: 'Reopen me'),
       );
-      await repository.complete(created.id);
+      final Task completed = await repository.complete(created.id);
 
       final Task reopened = await repository.reopen(created.id);
 
       expect(reopened.isCompleted, isFalse);
-      expect(reopened.completedAt, isNotNull);
+      expect(reopened.completedAt, completed.completedAt);
       expect(reopened.areDetailsLocked, isTrue);
       expect(reopened.status, TaskStatus.pending);
+    });
+
+    test('re-completion preserves the original completion timestamp', () async {
+      final Task created = await repository.create(
+        const TaskDraft(title: 'Keep first completion'),
+      );
+      final Task firstCompletion = await repository.complete(created.id);
+      final DateTime originalCompletedAt = firstCompletion.completedAt!;
+      expect(firstCompletion.areDetailsLocked, isTrue);
+
+      await Future<void>.delayed(const Duration(seconds: 1, milliseconds: 100));
+      final Task reopened = await repository.reopen(created.id);
+      expect(reopened.completedAt, originalCompletedAt);
+      expect(reopened.areDetailsLocked, isTrue);
+
+      final Task completedAgain = await repository.complete(created.id);
+      expect(completedAgain.isCompleted, isTrue);
+      expect(completedAgain.completedAt, originalCompletedAt);
+      expect(completedAgain.areDetailsLocked, isTrue);
+
+      final Task repeatedCompletion = await repository.complete(created.id);
+      expect(repeatedCompletion.completedAt, originalCompletedAt);
+      final List<TaskHistoryEvent> history = await repository.getHistoryForTask(
+        created.id,
+      );
+      expect(
+        history.where(
+          (TaskHistoryEvent event) =>
+              event.eventType == TaskHistoryEventType.completed,
+        ),
+        hasLength(2),
+      );
     });
 
     test(

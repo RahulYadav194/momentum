@@ -13,6 +13,7 @@ class TaskTile extends StatelessWidget {
     required this.onReopen,
     required this.onTap,
     required this.onDelete,
+    this.showGoalContext = true,
   });
 
   final Task task;
@@ -20,6 +21,7 @@ class TaskTile extends StatelessWidget {
   final VoidCallback onReopen;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final bool showGoalContext;
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +107,7 @@ class TaskTile extends StatelessWidget {
       children: <Widget>[
         if (task.description != null && task.description!.isNotEmpty)
           Text(task.description!),
-        TaskMetadata(task: task),
+        TaskMetadata(task: task, showGoalContext: showGoalContext),
       ],
     );
   }

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:momentum/features/goals/data/goal_providers.dart';
+import 'package:momentum/features/goals/domain/goal.dart';
 import 'package:momentum/features/tasks/data/task_providers.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
 import 'package:momentum/features/today/today_page.dart';
@@ -35,6 +37,9 @@ void main() {
           taskRepositoryProvider.overrideWithValue(repository),
           taskListProvider.overrideWith(
             (Ref ref) => taskStream?.call() ?? repository.watchAll(),
+          ),
+          goalListProvider.overrideWith(
+            (Ref ref) => Stream.value(const <Goal>[]),
           ),
           todayClockProvider.overrideWithValue(clock ?? () => today),
         ],
