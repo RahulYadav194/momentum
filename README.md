@@ -100,7 +100,7 @@ not implemented.
 | Theme preferences | `shared_preferences` 2.5.5 |
 | IDs | `uuid` 4.6.0 |
 
-The Dart SDK constraint in `pubspec.yaml` is `^3.9.2`. Resolved dependency
+The Dart SDK constraint in `pubspec.yaml` is `^3.10.0`. Resolved dependency
 versions are recorded in `pubspec.lock`.
 
 ## Architecture
@@ -220,3 +220,17 @@ The following are planned and are not implemented functionality:
 - Cloud synchronization and backup.
 
 The Progress tab remains a placeholder for future work.
+
+### Reminder evaluation
+
+On Android, check-in evaluation opportunities are submitted as unique,
+one-off WorkManager jobs for a rolling two-local-date horizon. WorkManager is
+best-effort: execution can be delayed by Android battery and scheduling
+policies, and force-stopping the app prevents background work until the user
+opens it again. Opening or resuming Momentum reconciles the pending work.
+When an eligible decision is persisted, foreground or background evaluation
+can submit a generic notification through the notification delivery service.
+A separate debug-only WorkManager diagnostic verifies headless notification
+submission; it does not prove that the natural reminder pipeline succeeds.
+WorkManager does not guarantee delivery at the configured wall-clock time or
+within the 15-minute eligibility interval.

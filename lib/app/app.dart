@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_controller.dart';
+import '../features/reminders/presentation/reminder_evaluation_lifecycle_listener.dart';
 import 'router.dart';
 
 /// The root widget of the Momentum application.
@@ -15,13 +16,15 @@ class MomentumApp extends ConsumerWidget {
     final ThemeMode themeMode = ref.watch(themeModeProvider);
     final GoRouter router = ref.watch(routerProvider);
 
-    return MaterialApp.router(
-      title: 'Momentum',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: themeMode,
-      routerConfig: router,
+    return ReminderEvaluationLifecycleListener(
+      child: MaterialApp.router(
+        title: 'Momentum',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: themeMode,
+        routerConfig: router,
+      ),
     );
   }
 }

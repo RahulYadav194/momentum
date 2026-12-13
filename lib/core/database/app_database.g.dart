@@ -2594,6 +2594,2147 @@ class TaskHistoryEventsCompanion extends UpdateCompanion<TaskHistoryEvent> {
   }
 }
 
+class $ReminderPreferencesTable extends ReminderPreferences
+    with TableInfo<$ReminderPreferencesTable, ReminderPreference> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReminderPreferencesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _remindersEnabledMeta = const VerificationMeta(
+    'remindersEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> remindersEnabled = GeneratedColumn<bool>(
+    'reminders_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("reminders_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _quietHoursEnabledMeta = const VerificationMeta(
+    'quietHoursEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> quietHoursEnabled = GeneratedColumn<bool>(
+    'quiet_hours_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("quiet_hours_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _quietHoursStartMinuteMeta =
+      const VerificationMeta('quietHoursStartMinute');
+  @override
+  late final GeneratedColumn<int> quietHoursStartMinute = GeneratedColumn<int>(
+    'quiet_hours_start_minute',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1380),
+  );
+  static const VerificationMeta _quietHoursEndMinuteMeta =
+      const VerificationMeta('quietHoursEndMinute');
+  @override
+  late final GeneratedColumn<int> quietHoursEndMinute = GeneratedColumn<int>(
+    'quiet_hours_end_minute',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(480),
+  );
+  static const VerificationMeta _updatedAtUtcMsMeta = const VerificationMeta(
+    'updatedAtUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtUtcMs = GeneratedColumn<int>(
+    'updated_at_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    remindersEnabled,
+    quietHoursEnabled,
+    quietHoursStartMinute,
+    quietHoursEndMinute,
+    updatedAtUtcMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'reminder_preferences';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReminderPreference> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('reminders_enabled')) {
+      context.handle(
+        _remindersEnabledMeta,
+        remindersEnabled.isAcceptableOrUnknown(
+          data['reminders_enabled']!,
+          _remindersEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('quiet_hours_enabled')) {
+      context.handle(
+        _quietHoursEnabledMeta,
+        quietHoursEnabled.isAcceptableOrUnknown(
+          data['quiet_hours_enabled']!,
+          _quietHoursEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('quiet_hours_start_minute')) {
+      context.handle(
+        _quietHoursStartMinuteMeta,
+        quietHoursStartMinute.isAcceptableOrUnknown(
+          data['quiet_hours_start_minute']!,
+          _quietHoursStartMinuteMeta,
+        ),
+      );
+    }
+    if (data.containsKey('quiet_hours_end_minute')) {
+      context.handle(
+        _quietHoursEndMinuteMeta,
+        quietHoursEndMinute.isAcceptableOrUnknown(
+          data['quiet_hours_end_minute']!,
+          _quietHoursEndMinuteMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at_utc_ms')) {
+      context.handle(
+        _updatedAtUtcMsMeta,
+        updatedAtUtcMs.isAcceptableOrUnknown(
+          data['updated_at_utc_ms']!,
+          _updatedAtUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtUtcMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ReminderPreference map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReminderPreference(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      remindersEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}reminders_enabled'],
+      )!,
+      quietHoursEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}quiet_hours_enabled'],
+      )!,
+      quietHoursStartMinute: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quiet_hours_start_minute'],
+      )!,
+      quietHoursEndMinute: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quiet_hours_end_minute'],
+      )!,
+      updatedAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_utc_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $ReminderPreferencesTable createAlias(String alias) {
+    return $ReminderPreferencesTable(attachedDatabase, alias);
+  }
+}
+
+class ReminderPreference extends DataClass
+    implements Insertable<ReminderPreference> {
+  final String id;
+  final bool remindersEnabled;
+  final bool quietHoursEnabled;
+  final int quietHoursStartMinute;
+  final int quietHoursEndMinute;
+  final int updatedAtUtcMs;
+  const ReminderPreference({
+    required this.id,
+    required this.remindersEnabled,
+    required this.quietHoursEnabled,
+    required this.quietHoursStartMinute,
+    required this.quietHoursEndMinute,
+    required this.updatedAtUtcMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['reminders_enabled'] = Variable<bool>(remindersEnabled);
+    map['quiet_hours_enabled'] = Variable<bool>(quietHoursEnabled);
+    map['quiet_hours_start_minute'] = Variable<int>(quietHoursStartMinute);
+    map['quiet_hours_end_minute'] = Variable<int>(quietHoursEndMinute);
+    map['updated_at_utc_ms'] = Variable<int>(updatedAtUtcMs);
+    return map;
+  }
+
+  ReminderPreferencesCompanion toCompanion(bool nullToAbsent) {
+    return ReminderPreferencesCompanion(
+      id: Value(id),
+      remindersEnabled: Value(remindersEnabled),
+      quietHoursEnabled: Value(quietHoursEnabled),
+      quietHoursStartMinute: Value(quietHoursStartMinute),
+      quietHoursEndMinute: Value(quietHoursEndMinute),
+      updatedAtUtcMs: Value(updatedAtUtcMs),
+    );
+  }
+
+  factory ReminderPreference.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReminderPreference(
+      id: serializer.fromJson<String>(json['id']),
+      remindersEnabled: serializer.fromJson<bool>(json['remindersEnabled']),
+      quietHoursEnabled: serializer.fromJson<bool>(json['quietHoursEnabled']),
+      quietHoursStartMinute: serializer.fromJson<int>(
+        json['quietHoursStartMinute'],
+      ),
+      quietHoursEndMinute: serializer.fromJson<int>(
+        json['quietHoursEndMinute'],
+      ),
+      updatedAtUtcMs: serializer.fromJson<int>(json['updatedAtUtcMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'remindersEnabled': serializer.toJson<bool>(remindersEnabled),
+      'quietHoursEnabled': serializer.toJson<bool>(quietHoursEnabled),
+      'quietHoursStartMinute': serializer.toJson<int>(quietHoursStartMinute),
+      'quietHoursEndMinute': serializer.toJson<int>(quietHoursEndMinute),
+      'updatedAtUtcMs': serializer.toJson<int>(updatedAtUtcMs),
+    };
+  }
+
+  ReminderPreference copyWith({
+    String? id,
+    bool? remindersEnabled,
+    bool? quietHoursEnabled,
+    int? quietHoursStartMinute,
+    int? quietHoursEndMinute,
+    int? updatedAtUtcMs,
+  }) => ReminderPreference(
+    id: id ?? this.id,
+    remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+    quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
+    quietHoursStartMinute: quietHoursStartMinute ?? this.quietHoursStartMinute,
+    quietHoursEndMinute: quietHoursEndMinute ?? this.quietHoursEndMinute,
+    updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
+  );
+  ReminderPreference copyWithCompanion(ReminderPreferencesCompanion data) {
+    return ReminderPreference(
+      id: data.id.present ? data.id.value : this.id,
+      remindersEnabled: data.remindersEnabled.present
+          ? data.remindersEnabled.value
+          : this.remindersEnabled,
+      quietHoursEnabled: data.quietHoursEnabled.present
+          ? data.quietHoursEnabled.value
+          : this.quietHoursEnabled,
+      quietHoursStartMinute: data.quietHoursStartMinute.present
+          ? data.quietHoursStartMinute.value
+          : this.quietHoursStartMinute,
+      quietHoursEndMinute: data.quietHoursEndMinute.present
+          ? data.quietHoursEndMinute.value
+          : this.quietHoursEndMinute,
+      updatedAtUtcMs: data.updatedAtUtcMs.present
+          ? data.updatedAtUtcMs.value
+          : this.updatedAtUtcMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderPreference(')
+          ..write('id: $id, ')
+          ..write('remindersEnabled: $remindersEnabled, ')
+          ..write('quietHoursEnabled: $quietHoursEnabled, ')
+          ..write('quietHoursStartMinute: $quietHoursStartMinute, ')
+          ..write('quietHoursEndMinute: $quietHoursEndMinute, ')
+          ..write('updatedAtUtcMs: $updatedAtUtcMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    remindersEnabled,
+    quietHoursEnabled,
+    quietHoursStartMinute,
+    quietHoursEndMinute,
+    updatedAtUtcMs,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReminderPreference &&
+          other.id == this.id &&
+          other.remindersEnabled == this.remindersEnabled &&
+          other.quietHoursEnabled == this.quietHoursEnabled &&
+          other.quietHoursStartMinute == this.quietHoursStartMinute &&
+          other.quietHoursEndMinute == this.quietHoursEndMinute &&
+          other.updatedAtUtcMs == this.updatedAtUtcMs);
+}
+
+class ReminderPreferencesCompanion extends UpdateCompanion<ReminderPreference> {
+  final Value<String> id;
+  final Value<bool> remindersEnabled;
+  final Value<bool> quietHoursEnabled;
+  final Value<int> quietHoursStartMinute;
+  final Value<int> quietHoursEndMinute;
+  final Value<int> updatedAtUtcMs;
+  final Value<int> rowid;
+  const ReminderPreferencesCompanion({
+    this.id = const Value.absent(),
+    this.remindersEnabled = const Value.absent(),
+    this.quietHoursEnabled = const Value.absent(),
+    this.quietHoursStartMinute = const Value.absent(),
+    this.quietHoursEndMinute = const Value.absent(),
+    this.updatedAtUtcMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReminderPreferencesCompanion.insert({
+    required String id,
+    this.remindersEnabled = const Value.absent(),
+    this.quietHoursEnabled = const Value.absent(),
+    this.quietHoursStartMinute = const Value.absent(),
+    this.quietHoursEndMinute = const Value.absent(),
+    required int updatedAtUtcMs,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       updatedAtUtcMs = Value(updatedAtUtcMs);
+  static Insertable<ReminderPreference> custom({
+    Expression<String>? id,
+    Expression<bool>? remindersEnabled,
+    Expression<bool>? quietHoursEnabled,
+    Expression<int>? quietHoursStartMinute,
+    Expression<int>? quietHoursEndMinute,
+    Expression<int>? updatedAtUtcMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (remindersEnabled != null) 'reminders_enabled': remindersEnabled,
+      if (quietHoursEnabled != null) 'quiet_hours_enabled': quietHoursEnabled,
+      if (quietHoursStartMinute != null)
+        'quiet_hours_start_minute': quietHoursStartMinute,
+      if (quietHoursEndMinute != null)
+        'quiet_hours_end_minute': quietHoursEndMinute,
+      if (updatedAtUtcMs != null) 'updated_at_utc_ms': updatedAtUtcMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReminderPreferencesCompanion copyWith({
+    Value<String>? id,
+    Value<bool>? remindersEnabled,
+    Value<bool>? quietHoursEnabled,
+    Value<int>? quietHoursStartMinute,
+    Value<int>? quietHoursEndMinute,
+    Value<int>? updatedAtUtcMs,
+    Value<int>? rowid,
+  }) {
+    return ReminderPreferencesCompanion(
+      id: id ?? this.id,
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
+      quietHoursStartMinute:
+          quietHoursStartMinute ?? this.quietHoursStartMinute,
+      quietHoursEndMinute: quietHoursEndMinute ?? this.quietHoursEndMinute,
+      updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (remindersEnabled.present) {
+      map['reminders_enabled'] = Variable<bool>(remindersEnabled.value);
+    }
+    if (quietHoursEnabled.present) {
+      map['quiet_hours_enabled'] = Variable<bool>(quietHoursEnabled.value);
+    }
+    if (quietHoursStartMinute.present) {
+      map['quiet_hours_start_minute'] = Variable<int>(
+        quietHoursStartMinute.value,
+      );
+    }
+    if (quietHoursEndMinute.present) {
+      map['quiet_hours_end_minute'] = Variable<int>(quietHoursEndMinute.value);
+    }
+    if (updatedAtUtcMs.present) {
+      map['updated_at_utc_ms'] = Variable<int>(updatedAtUtcMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderPreferencesCompanion(')
+          ..write('id: $id, ')
+          ..write('remindersEnabled: $remindersEnabled, ')
+          ..write('quietHoursEnabled: $quietHoursEnabled, ')
+          ..write('quietHoursStartMinute: $quietHoursStartMinute, ')
+          ..write('quietHoursEndMinute: $quietHoursEndMinute, ')
+          ..write('updatedAtUtcMs: $updatedAtUtcMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReminderWindowPreferencesTable extends ReminderWindowPreferences
+    with TableInfo<$ReminderWindowPreferencesTable, ReminderWindowPreference> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReminderWindowPreferencesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _windowIdMeta = const VerificationMeta(
+    'windowId',
+  );
+  @override
+  late final GeneratedColumn<String> windowId = GeneratedColumn<String>(
+    'window_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _localMinuteOfDayMeta = const VerificationMeta(
+    'localMinuteOfDay',
+  );
+  @override
+  late final GeneratedColumn<int> localMinuteOfDay = GeneratedColumn<int>(
+    'local_minute_of_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtUtcMsMeta = const VerificationMeta(
+    'updatedAtUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtUtcMs = GeneratedColumn<int>(
+    'updated_at_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    windowId,
+    enabled,
+    localMinuteOfDay,
+    updatedAtUtcMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'reminder_window_preferences';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReminderWindowPreference> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('window_id')) {
+      context.handle(
+        _windowIdMeta,
+        windowId.isAcceptableOrUnknown(data['window_id']!, _windowIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_windowIdMeta);
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_enabledMeta);
+    }
+    if (data.containsKey('local_minute_of_day')) {
+      context.handle(
+        _localMinuteOfDayMeta,
+        localMinuteOfDay.isAcceptableOrUnknown(
+          data['local_minute_of_day']!,
+          _localMinuteOfDayMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_localMinuteOfDayMeta);
+    }
+    if (data.containsKey('updated_at_utc_ms')) {
+      context.handle(
+        _updatedAtUtcMsMeta,
+        updatedAtUtcMs.isAcceptableOrUnknown(
+          data['updated_at_utc_ms']!,
+          _updatedAtUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtUtcMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {windowId};
+  @override
+  ReminderWindowPreference map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReminderWindowPreference(
+      windowId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}window_id'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      localMinuteOfDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}local_minute_of_day'],
+      )!,
+      updatedAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_utc_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $ReminderWindowPreferencesTable createAlias(String alias) {
+    return $ReminderWindowPreferencesTable(attachedDatabase, alias);
+  }
+}
+
+class ReminderWindowPreference extends DataClass
+    implements Insertable<ReminderWindowPreference> {
+  final String windowId;
+  final bool enabled;
+  final int localMinuteOfDay;
+  final int updatedAtUtcMs;
+  const ReminderWindowPreference({
+    required this.windowId,
+    required this.enabled,
+    required this.localMinuteOfDay,
+    required this.updatedAtUtcMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['window_id'] = Variable<String>(windowId);
+    map['enabled'] = Variable<bool>(enabled);
+    map['local_minute_of_day'] = Variable<int>(localMinuteOfDay);
+    map['updated_at_utc_ms'] = Variable<int>(updatedAtUtcMs);
+    return map;
+  }
+
+  ReminderWindowPreferencesCompanion toCompanion(bool nullToAbsent) {
+    return ReminderWindowPreferencesCompanion(
+      windowId: Value(windowId),
+      enabled: Value(enabled),
+      localMinuteOfDay: Value(localMinuteOfDay),
+      updatedAtUtcMs: Value(updatedAtUtcMs),
+    );
+  }
+
+  factory ReminderWindowPreference.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReminderWindowPreference(
+      windowId: serializer.fromJson<String>(json['windowId']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      localMinuteOfDay: serializer.fromJson<int>(json['localMinuteOfDay']),
+      updatedAtUtcMs: serializer.fromJson<int>(json['updatedAtUtcMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'windowId': serializer.toJson<String>(windowId),
+      'enabled': serializer.toJson<bool>(enabled),
+      'localMinuteOfDay': serializer.toJson<int>(localMinuteOfDay),
+      'updatedAtUtcMs': serializer.toJson<int>(updatedAtUtcMs),
+    };
+  }
+
+  ReminderWindowPreference copyWith({
+    String? windowId,
+    bool? enabled,
+    int? localMinuteOfDay,
+    int? updatedAtUtcMs,
+  }) => ReminderWindowPreference(
+    windowId: windowId ?? this.windowId,
+    enabled: enabled ?? this.enabled,
+    localMinuteOfDay: localMinuteOfDay ?? this.localMinuteOfDay,
+    updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
+  );
+  ReminderWindowPreference copyWithCompanion(
+    ReminderWindowPreferencesCompanion data,
+  ) {
+    return ReminderWindowPreference(
+      windowId: data.windowId.present ? data.windowId.value : this.windowId,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      localMinuteOfDay: data.localMinuteOfDay.present
+          ? data.localMinuteOfDay.value
+          : this.localMinuteOfDay,
+      updatedAtUtcMs: data.updatedAtUtcMs.present
+          ? data.updatedAtUtcMs.value
+          : this.updatedAtUtcMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderWindowPreference(')
+          ..write('windowId: $windowId, ')
+          ..write('enabled: $enabled, ')
+          ..write('localMinuteOfDay: $localMinuteOfDay, ')
+          ..write('updatedAtUtcMs: $updatedAtUtcMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(windowId, enabled, localMinuteOfDay, updatedAtUtcMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReminderWindowPreference &&
+          other.windowId == this.windowId &&
+          other.enabled == this.enabled &&
+          other.localMinuteOfDay == this.localMinuteOfDay &&
+          other.updatedAtUtcMs == this.updatedAtUtcMs);
+}
+
+class ReminderWindowPreferencesCompanion
+    extends UpdateCompanion<ReminderWindowPreference> {
+  final Value<String> windowId;
+  final Value<bool> enabled;
+  final Value<int> localMinuteOfDay;
+  final Value<int> updatedAtUtcMs;
+  final Value<int> rowid;
+  const ReminderWindowPreferencesCompanion({
+    this.windowId = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.localMinuteOfDay = const Value.absent(),
+    this.updatedAtUtcMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReminderWindowPreferencesCompanion.insert({
+    required String windowId,
+    required bool enabled,
+    required int localMinuteOfDay,
+    required int updatedAtUtcMs,
+    this.rowid = const Value.absent(),
+  }) : windowId = Value(windowId),
+       enabled = Value(enabled),
+       localMinuteOfDay = Value(localMinuteOfDay),
+       updatedAtUtcMs = Value(updatedAtUtcMs);
+  static Insertable<ReminderWindowPreference> custom({
+    Expression<String>? windowId,
+    Expression<bool>? enabled,
+    Expression<int>? localMinuteOfDay,
+    Expression<int>? updatedAtUtcMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (windowId != null) 'window_id': windowId,
+      if (enabled != null) 'enabled': enabled,
+      if (localMinuteOfDay != null) 'local_minute_of_day': localMinuteOfDay,
+      if (updatedAtUtcMs != null) 'updated_at_utc_ms': updatedAtUtcMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReminderWindowPreferencesCompanion copyWith({
+    Value<String>? windowId,
+    Value<bool>? enabled,
+    Value<int>? localMinuteOfDay,
+    Value<int>? updatedAtUtcMs,
+    Value<int>? rowid,
+  }) {
+    return ReminderWindowPreferencesCompanion(
+      windowId: windowId ?? this.windowId,
+      enabled: enabled ?? this.enabled,
+      localMinuteOfDay: localMinuteOfDay ?? this.localMinuteOfDay,
+      updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (windowId.present) {
+      map['window_id'] = Variable<String>(windowId.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (localMinuteOfDay.present) {
+      map['local_minute_of_day'] = Variable<int>(localMinuteOfDay.value);
+    }
+    if (updatedAtUtcMs.present) {
+      map['updated_at_utc_ms'] = Variable<int>(updatedAtUtcMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderWindowPreferencesCompanion(')
+          ..write('windowId: $windowId, ')
+          ..write('enabled: $enabled, ')
+          ..write('localMinuteOfDay: $localMinuteOfDay, ')
+          ..write('updatedAtUtcMs: $updatedAtUtcMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReminderCheckInRecordsTable extends ReminderCheckInRecords
+    with TableInfo<$ReminderCheckInRecordsTable, ReminderCheckInRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReminderCheckInRecordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _localDateKeyMeta = const VerificationMeta(
+    'localDateKey',
+  );
+  @override
+  late final GeneratedColumn<String> localDateKey = GeneratedColumn<String>(
+    'local_date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _windowIdMeta = const VerificationMeta(
+    'windowId',
+  );
+  @override
+  late final GeneratedColumn<String> windowId = GeneratedColumn<String>(
+    'window_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _windowMinuteOfDayMeta = const VerificationMeta(
+    'windowMinuteOfDay',
+  );
+  @override
+  late final GeneratedColumn<int> windowMinuteOfDay = GeneratedColumn<int>(
+    'window_minute_of_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _evaluatedAtUtcMsMeta = const VerificationMeta(
+    'evaluatedAtUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> evaluatedAtUtcMs = GeneratedColumn<int>(
+    'evaluated_at_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _opportunityExpiryUtcMsMeta =
+      const VerificationMeta('opportunityExpiryUtcMs');
+  @override
+  late final GeneratedColumn<int> opportunityExpiryUtcMs = GeneratedColumn<int>(
+    'opportunity_expiry_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _decisionCodeMeta = const VerificationMeta(
+    'decisionCode',
+  );
+  @override
+  late final GeneratedColumn<String> decisionCode = GeneratedColumn<String>(
+    'decision_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stateMeta = const VerificationMeta('state');
+  @override
+  late final GeneratedColumn<String> state = GeneratedColumn<String>(
+    'state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _attemptCountMeta = const VerificationMeta(
+    'attemptCount',
+  );
+  @override
+  late final GeneratedColumn<int> attemptCount = GeneratedColumn<int>(
+    'attempt_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastAttemptAtUtcMsMeta =
+      const VerificationMeta('lastAttemptAtUtcMs');
+  @override
+  late final GeneratedColumn<int> lastAttemptAtUtcMs = GeneratedColumn<int>(
+    'last_attempt_at_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _platformAcceptedAtUtcMsMeta =
+      const VerificationMeta('platformAcceptedAtUtcMs');
+  @override
+  late final GeneratedColumn<int> platformAcceptedAtUtcMs =
+      GeneratedColumn<int>(
+        'platform_accepted_at_utc_ms',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _lastErrorCodeMeta = const VerificationMeta(
+    'lastErrorCode',
+  );
+  @override
+  late final GeneratedColumn<String> lastErrorCode = GeneratedColumn<String>(
+    'last_error_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    localDateKey,
+    windowId,
+    windowMinuteOfDay,
+    evaluatedAtUtcMs,
+    opportunityExpiryUtcMs,
+    decisionCode,
+    state,
+    attemptCount,
+    lastAttemptAtUtcMs,
+    platformAcceptedAtUtcMs,
+    lastErrorCode,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'reminder_check_in_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReminderCheckInRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('local_date_key')) {
+      context.handle(
+        _localDateKeyMeta,
+        localDateKey.isAcceptableOrUnknown(
+          data['local_date_key']!,
+          _localDateKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_localDateKeyMeta);
+    }
+    if (data.containsKey('window_id')) {
+      context.handle(
+        _windowIdMeta,
+        windowId.isAcceptableOrUnknown(data['window_id']!, _windowIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_windowIdMeta);
+    }
+    if (data.containsKey('window_minute_of_day')) {
+      context.handle(
+        _windowMinuteOfDayMeta,
+        windowMinuteOfDay.isAcceptableOrUnknown(
+          data['window_minute_of_day']!,
+          _windowMinuteOfDayMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_windowMinuteOfDayMeta);
+    }
+    if (data.containsKey('evaluated_at_utc_ms')) {
+      context.handle(
+        _evaluatedAtUtcMsMeta,
+        evaluatedAtUtcMs.isAcceptableOrUnknown(
+          data['evaluated_at_utc_ms']!,
+          _evaluatedAtUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_evaluatedAtUtcMsMeta);
+    }
+    if (data.containsKey('opportunity_expiry_utc_ms')) {
+      context.handle(
+        _opportunityExpiryUtcMsMeta,
+        opportunityExpiryUtcMs.isAcceptableOrUnknown(
+          data['opportunity_expiry_utc_ms']!,
+          _opportunityExpiryUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('decision_code')) {
+      context.handle(
+        _decisionCodeMeta,
+        decisionCode.isAcceptableOrUnknown(
+          data['decision_code']!,
+          _decisionCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('state')) {
+      context.handle(
+        _stateMeta,
+        state.isAcceptableOrUnknown(data['state']!, _stateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stateMeta);
+    }
+    if (data.containsKey('attempt_count')) {
+      context.handle(
+        _attemptCountMeta,
+        attemptCount.isAcceptableOrUnknown(
+          data['attempt_count']!,
+          _attemptCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_attemptCountMeta);
+    }
+    if (data.containsKey('last_attempt_at_utc_ms')) {
+      context.handle(
+        _lastAttemptAtUtcMsMeta,
+        lastAttemptAtUtcMs.isAcceptableOrUnknown(
+          data['last_attempt_at_utc_ms']!,
+          _lastAttemptAtUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('platform_accepted_at_utc_ms')) {
+      context.handle(
+        _platformAcceptedAtUtcMsMeta,
+        platformAcceptedAtUtcMs.isAcceptableOrUnknown(
+          data['platform_accepted_at_utc_ms']!,
+          _platformAcceptedAtUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_error_code')) {
+      context.handle(
+        _lastErrorCodeMeta,
+        lastErrorCode.isAcceptableOrUnknown(
+          data['last_error_code']!,
+          _lastErrorCodeMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {localDateKey, windowId};
+  @override
+  ReminderCheckInRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReminderCheckInRecord(
+      localDateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_date_key'],
+      )!,
+      windowId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}window_id'],
+      )!,
+      windowMinuteOfDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}window_minute_of_day'],
+      )!,
+      evaluatedAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}evaluated_at_utc_ms'],
+      )!,
+      opportunityExpiryUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}opportunity_expiry_utc_ms'],
+      ),
+      decisionCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}decision_code'],
+      ),
+      state: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}state'],
+      )!,
+      attemptCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempt_count'],
+      )!,
+      lastAttemptAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_attempt_at_utc_ms'],
+      ),
+      platformAcceptedAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}platform_accepted_at_utc_ms'],
+      ),
+      lastErrorCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_error_code'],
+      ),
+    );
+  }
+
+  @override
+  $ReminderCheckInRecordsTable createAlias(String alias) {
+    return $ReminderCheckInRecordsTable(attachedDatabase, alias);
+  }
+}
+
+class ReminderCheckInRecord extends DataClass
+    implements Insertable<ReminderCheckInRecord> {
+  final String localDateKey;
+  final String windowId;
+  final int windowMinuteOfDay;
+  final int evaluatedAtUtcMs;
+  final int? opportunityExpiryUtcMs;
+  final String? decisionCode;
+  final String state;
+  final int attemptCount;
+  final int? lastAttemptAtUtcMs;
+  final int? platformAcceptedAtUtcMs;
+  final String? lastErrorCode;
+  const ReminderCheckInRecord({
+    required this.localDateKey,
+    required this.windowId,
+    required this.windowMinuteOfDay,
+    required this.evaluatedAtUtcMs,
+    this.opportunityExpiryUtcMs,
+    this.decisionCode,
+    required this.state,
+    required this.attemptCount,
+    this.lastAttemptAtUtcMs,
+    this.platformAcceptedAtUtcMs,
+    this.lastErrorCode,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['local_date_key'] = Variable<String>(localDateKey);
+    map['window_id'] = Variable<String>(windowId);
+    map['window_minute_of_day'] = Variable<int>(windowMinuteOfDay);
+    map['evaluated_at_utc_ms'] = Variable<int>(evaluatedAtUtcMs);
+    if (!nullToAbsent || opportunityExpiryUtcMs != null) {
+      map['opportunity_expiry_utc_ms'] = Variable<int>(opportunityExpiryUtcMs);
+    }
+    if (!nullToAbsent || decisionCode != null) {
+      map['decision_code'] = Variable<String>(decisionCode);
+    }
+    map['state'] = Variable<String>(state);
+    map['attempt_count'] = Variable<int>(attemptCount);
+    if (!nullToAbsent || lastAttemptAtUtcMs != null) {
+      map['last_attempt_at_utc_ms'] = Variable<int>(lastAttemptAtUtcMs);
+    }
+    if (!nullToAbsent || platformAcceptedAtUtcMs != null) {
+      map['platform_accepted_at_utc_ms'] = Variable<int>(
+        platformAcceptedAtUtcMs,
+      );
+    }
+    if (!nullToAbsent || lastErrorCode != null) {
+      map['last_error_code'] = Variable<String>(lastErrorCode);
+    }
+    return map;
+  }
+
+  ReminderCheckInRecordsCompanion toCompanion(bool nullToAbsent) {
+    return ReminderCheckInRecordsCompanion(
+      localDateKey: Value(localDateKey),
+      windowId: Value(windowId),
+      windowMinuteOfDay: Value(windowMinuteOfDay),
+      evaluatedAtUtcMs: Value(evaluatedAtUtcMs),
+      opportunityExpiryUtcMs: opportunityExpiryUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(opportunityExpiryUtcMs),
+      decisionCode: decisionCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(decisionCode),
+      state: Value(state),
+      attemptCount: Value(attemptCount),
+      lastAttemptAtUtcMs: lastAttemptAtUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAttemptAtUtcMs),
+      platformAcceptedAtUtcMs: platformAcceptedAtUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(platformAcceptedAtUtcMs),
+      lastErrorCode: lastErrorCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastErrorCode),
+    );
+  }
+
+  factory ReminderCheckInRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReminderCheckInRecord(
+      localDateKey: serializer.fromJson<String>(json['localDateKey']),
+      windowId: serializer.fromJson<String>(json['windowId']),
+      windowMinuteOfDay: serializer.fromJson<int>(json['windowMinuteOfDay']),
+      evaluatedAtUtcMs: serializer.fromJson<int>(json['evaluatedAtUtcMs']),
+      opportunityExpiryUtcMs: serializer.fromJson<int?>(
+        json['opportunityExpiryUtcMs'],
+      ),
+      decisionCode: serializer.fromJson<String?>(json['decisionCode']),
+      state: serializer.fromJson<String>(json['state']),
+      attemptCount: serializer.fromJson<int>(json['attemptCount']),
+      lastAttemptAtUtcMs: serializer.fromJson<int?>(json['lastAttemptAtUtcMs']),
+      platformAcceptedAtUtcMs: serializer.fromJson<int?>(
+        json['platformAcceptedAtUtcMs'],
+      ),
+      lastErrorCode: serializer.fromJson<String?>(json['lastErrorCode']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'localDateKey': serializer.toJson<String>(localDateKey),
+      'windowId': serializer.toJson<String>(windowId),
+      'windowMinuteOfDay': serializer.toJson<int>(windowMinuteOfDay),
+      'evaluatedAtUtcMs': serializer.toJson<int>(evaluatedAtUtcMs),
+      'opportunityExpiryUtcMs': serializer.toJson<int?>(opportunityExpiryUtcMs),
+      'decisionCode': serializer.toJson<String?>(decisionCode),
+      'state': serializer.toJson<String>(state),
+      'attemptCount': serializer.toJson<int>(attemptCount),
+      'lastAttemptAtUtcMs': serializer.toJson<int?>(lastAttemptAtUtcMs),
+      'platformAcceptedAtUtcMs': serializer.toJson<int?>(
+        platformAcceptedAtUtcMs,
+      ),
+      'lastErrorCode': serializer.toJson<String?>(lastErrorCode),
+    };
+  }
+
+  ReminderCheckInRecord copyWith({
+    String? localDateKey,
+    String? windowId,
+    int? windowMinuteOfDay,
+    int? evaluatedAtUtcMs,
+    Value<int?> opportunityExpiryUtcMs = const Value.absent(),
+    Value<String?> decisionCode = const Value.absent(),
+    String? state,
+    int? attemptCount,
+    Value<int?> lastAttemptAtUtcMs = const Value.absent(),
+    Value<int?> platformAcceptedAtUtcMs = const Value.absent(),
+    Value<String?> lastErrorCode = const Value.absent(),
+  }) => ReminderCheckInRecord(
+    localDateKey: localDateKey ?? this.localDateKey,
+    windowId: windowId ?? this.windowId,
+    windowMinuteOfDay: windowMinuteOfDay ?? this.windowMinuteOfDay,
+    evaluatedAtUtcMs: evaluatedAtUtcMs ?? this.evaluatedAtUtcMs,
+    opportunityExpiryUtcMs: opportunityExpiryUtcMs.present
+        ? opportunityExpiryUtcMs.value
+        : this.opportunityExpiryUtcMs,
+    decisionCode: decisionCode.present ? decisionCode.value : this.decisionCode,
+    state: state ?? this.state,
+    attemptCount: attemptCount ?? this.attemptCount,
+    lastAttemptAtUtcMs: lastAttemptAtUtcMs.present
+        ? lastAttemptAtUtcMs.value
+        : this.lastAttemptAtUtcMs,
+    platformAcceptedAtUtcMs: platformAcceptedAtUtcMs.present
+        ? platformAcceptedAtUtcMs.value
+        : this.platformAcceptedAtUtcMs,
+    lastErrorCode: lastErrorCode.present
+        ? lastErrorCode.value
+        : this.lastErrorCode,
+  );
+  ReminderCheckInRecord copyWithCompanion(
+    ReminderCheckInRecordsCompanion data,
+  ) {
+    return ReminderCheckInRecord(
+      localDateKey: data.localDateKey.present
+          ? data.localDateKey.value
+          : this.localDateKey,
+      windowId: data.windowId.present ? data.windowId.value : this.windowId,
+      windowMinuteOfDay: data.windowMinuteOfDay.present
+          ? data.windowMinuteOfDay.value
+          : this.windowMinuteOfDay,
+      evaluatedAtUtcMs: data.evaluatedAtUtcMs.present
+          ? data.evaluatedAtUtcMs.value
+          : this.evaluatedAtUtcMs,
+      opportunityExpiryUtcMs: data.opportunityExpiryUtcMs.present
+          ? data.opportunityExpiryUtcMs.value
+          : this.opportunityExpiryUtcMs,
+      decisionCode: data.decisionCode.present
+          ? data.decisionCode.value
+          : this.decisionCode,
+      state: data.state.present ? data.state.value : this.state,
+      attemptCount: data.attemptCount.present
+          ? data.attemptCount.value
+          : this.attemptCount,
+      lastAttemptAtUtcMs: data.lastAttemptAtUtcMs.present
+          ? data.lastAttemptAtUtcMs.value
+          : this.lastAttemptAtUtcMs,
+      platformAcceptedAtUtcMs: data.platformAcceptedAtUtcMs.present
+          ? data.platformAcceptedAtUtcMs.value
+          : this.platformAcceptedAtUtcMs,
+      lastErrorCode: data.lastErrorCode.present
+          ? data.lastErrorCode.value
+          : this.lastErrorCode,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderCheckInRecord(')
+          ..write('localDateKey: $localDateKey, ')
+          ..write('windowId: $windowId, ')
+          ..write('windowMinuteOfDay: $windowMinuteOfDay, ')
+          ..write('evaluatedAtUtcMs: $evaluatedAtUtcMs, ')
+          ..write('opportunityExpiryUtcMs: $opportunityExpiryUtcMs, ')
+          ..write('decisionCode: $decisionCode, ')
+          ..write('state: $state, ')
+          ..write('attemptCount: $attemptCount, ')
+          ..write('lastAttemptAtUtcMs: $lastAttemptAtUtcMs, ')
+          ..write('platformAcceptedAtUtcMs: $platformAcceptedAtUtcMs, ')
+          ..write('lastErrorCode: $lastErrorCode')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    localDateKey,
+    windowId,
+    windowMinuteOfDay,
+    evaluatedAtUtcMs,
+    opportunityExpiryUtcMs,
+    decisionCode,
+    state,
+    attemptCount,
+    lastAttemptAtUtcMs,
+    platformAcceptedAtUtcMs,
+    lastErrorCode,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReminderCheckInRecord &&
+          other.localDateKey == this.localDateKey &&
+          other.windowId == this.windowId &&
+          other.windowMinuteOfDay == this.windowMinuteOfDay &&
+          other.evaluatedAtUtcMs == this.evaluatedAtUtcMs &&
+          other.opportunityExpiryUtcMs == this.opportunityExpiryUtcMs &&
+          other.decisionCode == this.decisionCode &&
+          other.state == this.state &&
+          other.attemptCount == this.attemptCount &&
+          other.lastAttemptAtUtcMs == this.lastAttemptAtUtcMs &&
+          other.platformAcceptedAtUtcMs == this.platformAcceptedAtUtcMs &&
+          other.lastErrorCode == this.lastErrorCode);
+}
+
+class ReminderCheckInRecordsCompanion
+    extends UpdateCompanion<ReminderCheckInRecord> {
+  final Value<String> localDateKey;
+  final Value<String> windowId;
+  final Value<int> windowMinuteOfDay;
+  final Value<int> evaluatedAtUtcMs;
+  final Value<int?> opportunityExpiryUtcMs;
+  final Value<String?> decisionCode;
+  final Value<String> state;
+  final Value<int> attemptCount;
+  final Value<int?> lastAttemptAtUtcMs;
+  final Value<int?> platformAcceptedAtUtcMs;
+  final Value<String?> lastErrorCode;
+  final Value<int> rowid;
+  const ReminderCheckInRecordsCompanion({
+    this.localDateKey = const Value.absent(),
+    this.windowId = const Value.absent(),
+    this.windowMinuteOfDay = const Value.absent(),
+    this.evaluatedAtUtcMs = const Value.absent(),
+    this.opportunityExpiryUtcMs = const Value.absent(),
+    this.decisionCode = const Value.absent(),
+    this.state = const Value.absent(),
+    this.attemptCount = const Value.absent(),
+    this.lastAttemptAtUtcMs = const Value.absent(),
+    this.platformAcceptedAtUtcMs = const Value.absent(),
+    this.lastErrorCode = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReminderCheckInRecordsCompanion.insert({
+    required String localDateKey,
+    required String windowId,
+    required int windowMinuteOfDay,
+    required int evaluatedAtUtcMs,
+    this.opportunityExpiryUtcMs = const Value.absent(),
+    this.decisionCode = const Value.absent(),
+    required String state,
+    required int attemptCount,
+    this.lastAttemptAtUtcMs = const Value.absent(),
+    this.platformAcceptedAtUtcMs = const Value.absent(),
+    this.lastErrorCode = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : localDateKey = Value(localDateKey),
+       windowId = Value(windowId),
+       windowMinuteOfDay = Value(windowMinuteOfDay),
+       evaluatedAtUtcMs = Value(evaluatedAtUtcMs),
+       state = Value(state),
+       attemptCount = Value(attemptCount);
+  static Insertable<ReminderCheckInRecord> custom({
+    Expression<String>? localDateKey,
+    Expression<String>? windowId,
+    Expression<int>? windowMinuteOfDay,
+    Expression<int>? evaluatedAtUtcMs,
+    Expression<int>? opportunityExpiryUtcMs,
+    Expression<String>? decisionCode,
+    Expression<String>? state,
+    Expression<int>? attemptCount,
+    Expression<int>? lastAttemptAtUtcMs,
+    Expression<int>? platformAcceptedAtUtcMs,
+    Expression<String>? lastErrorCode,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (localDateKey != null) 'local_date_key': localDateKey,
+      if (windowId != null) 'window_id': windowId,
+      if (windowMinuteOfDay != null) 'window_minute_of_day': windowMinuteOfDay,
+      if (evaluatedAtUtcMs != null) 'evaluated_at_utc_ms': evaluatedAtUtcMs,
+      if (opportunityExpiryUtcMs != null)
+        'opportunity_expiry_utc_ms': opportunityExpiryUtcMs,
+      if (decisionCode != null) 'decision_code': decisionCode,
+      if (state != null) 'state': state,
+      if (attemptCount != null) 'attempt_count': attemptCount,
+      if (lastAttemptAtUtcMs != null)
+        'last_attempt_at_utc_ms': lastAttemptAtUtcMs,
+      if (platformAcceptedAtUtcMs != null)
+        'platform_accepted_at_utc_ms': platformAcceptedAtUtcMs,
+      if (lastErrorCode != null) 'last_error_code': lastErrorCode,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReminderCheckInRecordsCompanion copyWith({
+    Value<String>? localDateKey,
+    Value<String>? windowId,
+    Value<int>? windowMinuteOfDay,
+    Value<int>? evaluatedAtUtcMs,
+    Value<int?>? opportunityExpiryUtcMs,
+    Value<String?>? decisionCode,
+    Value<String>? state,
+    Value<int>? attemptCount,
+    Value<int?>? lastAttemptAtUtcMs,
+    Value<int?>? platformAcceptedAtUtcMs,
+    Value<String?>? lastErrorCode,
+    Value<int>? rowid,
+  }) {
+    return ReminderCheckInRecordsCompanion(
+      localDateKey: localDateKey ?? this.localDateKey,
+      windowId: windowId ?? this.windowId,
+      windowMinuteOfDay: windowMinuteOfDay ?? this.windowMinuteOfDay,
+      evaluatedAtUtcMs: evaluatedAtUtcMs ?? this.evaluatedAtUtcMs,
+      opportunityExpiryUtcMs:
+          opportunityExpiryUtcMs ?? this.opportunityExpiryUtcMs,
+      decisionCode: decisionCode ?? this.decisionCode,
+      state: state ?? this.state,
+      attemptCount: attemptCount ?? this.attemptCount,
+      lastAttemptAtUtcMs: lastAttemptAtUtcMs ?? this.lastAttemptAtUtcMs,
+      platformAcceptedAtUtcMs:
+          platformAcceptedAtUtcMs ?? this.platformAcceptedAtUtcMs,
+      lastErrorCode: lastErrorCode ?? this.lastErrorCode,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (localDateKey.present) {
+      map['local_date_key'] = Variable<String>(localDateKey.value);
+    }
+    if (windowId.present) {
+      map['window_id'] = Variable<String>(windowId.value);
+    }
+    if (windowMinuteOfDay.present) {
+      map['window_minute_of_day'] = Variable<int>(windowMinuteOfDay.value);
+    }
+    if (evaluatedAtUtcMs.present) {
+      map['evaluated_at_utc_ms'] = Variable<int>(evaluatedAtUtcMs.value);
+    }
+    if (opportunityExpiryUtcMs.present) {
+      map['opportunity_expiry_utc_ms'] = Variable<int>(
+        opportunityExpiryUtcMs.value,
+      );
+    }
+    if (decisionCode.present) {
+      map['decision_code'] = Variable<String>(decisionCode.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<String>(state.value);
+    }
+    if (attemptCount.present) {
+      map['attempt_count'] = Variable<int>(attemptCount.value);
+    }
+    if (lastAttemptAtUtcMs.present) {
+      map['last_attempt_at_utc_ms'] = Variable<int>(lastAttemptAtUtcMs.value);
+    }
+    if (platformAcceptedAtUtcMs.present) {
+      map['platform_accepted_at_utc_ms'] = Variable<int>(
+        platformAcceptedAtUtcMs.value,
+      );
+    }
+    if (lastErrorCode.present) {
+      map['last_error_code'] = Variable<String>(lastErrorCode.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderCheckInRecordsCompanion(')
+          ..write('localDateKey: $localDateKey, ')
+          ..write('windowId: $windowId, ')
+          ..write('windowMinuteOfDay: $windowMinuteOfDay, ')
+          ..write('evaluatedAtUtcMs: $evaluatedAtUtcMs, ')
+          ..write('opportunityExpiryUtcMs: $opportunityExpiryUtcMs, ')
+          ..write('decisionCode: $decisionCode, ')
+          ..write('state: $state, ')
+          ..write('attemptCount: $attemptCount, ')
+          ..write('lastAttemptAtUtcMs: $lastAttemptAtUtcMs, ')
+          ..write('platformAcceptedAtUtcMs: $platformAcceptedAtUtcMs, ')
+          ..write('lastErrorCode: $lastErrorCode, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReminderWorkAttemptsTable extends ReminderWorkAttempts
+    with TableInfo<$ReminderWorkAttemptsTable, ReminderWorkAttempt> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReminderWorkAttemptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _localDateKeyMeta = const VerificationMeta(
+    'localDateKey',
+  );
+  @override
+  late final GeneratedColumn<String> localDateKey = GeneratedColumn<String>(
+    'local_date_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _windowIdMeta = const VerificationMeta(
+    'windowId',
+  );
+  @override
+  late final GeneratedColumn<String> windowId = GeneratedColumn<String>(
+    'window_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scheduledStartUtcMsMeta =
+      const VerificationMeta('scheduledStartUtcMs');
+  @override
+  late final GeneratedColumn<int> scheduledStartUtcMs = GeneratedColumn<int>(
+    'scheduled_start_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _originalExpiryUtcMsMeta =
+      const VerificationMeta('originalExpiryUtcMs');
+  @override
+  late final GeneratedColumn<int> originalExpiryUtcMs = GeneratedColumn<int>(
+    'original_expiry_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _attemptCountMeta = const VerificationMeta(
+    'attemptCount',
+  );
+  @override
+  late final GeneratedColumn<int> attemptCount = GeneratedColumn<int>(
+    'attempt_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _inProgressMeta = const VerificationMeta(
+    'inProgress',
+  );
+  @override
+  late final GeneratedColumn<bool> inProgress = GeneratedColumn<bool>(
+    'in_progress',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("in_progress" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _ownerProcessIdMeta = const VerificationMeta(
+    'ownerProcessId',
+  );
+  @override
+  late final GeneratedColumn<int> ownerProcessId = GeneratedColumn<int>(
+    'owner_process_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _leaseUntilUtcMsMeta = const VerificationMeta(
+    'leaseUntilUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> leaseUntilUtcMs = GeneratedColumn<int>(
+    'lease_until_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtUtcMsMeta = const VerificationMeta(
+    'updatedAtUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtUtcMs = GeneratedColumn<int>(
+    'updated_at_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    localDateKey,
+    windowId,
+    scheduledStartUtcMs,
+    originalExpiryUtcMs,
+    attemptCount,
+    inProgress,
+    ownerProcessId,
+    leaseUntilUtcMs,
+    updatedAtUtcMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'reminder_work_attempts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReminderWorkAttempt> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('local_date_key')) {
+      context.handle(
+        _localDateKeyMeta,
+        localDateKey.isAcceptableOrUnknown(
+          data['local_date_key']!,
+          _localDateKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_localDateKeyMeta);
+    }
+    if (data.containsKey('window_id')) {
+      context.handle(
+        _windowIdMeta,
+        windowId.isAcceptableOrUnknown(data['window_id']!, _windowIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_windowIdMeta);
+    }
+    if (data.containsKey('scheduled_start_utc_ms')) {
+      context.handle(
+        _scheduledStartUtcMsMeta,
+        scheduledStartUtcMs.isAcceptableOrUnknown(
+          data['scheduled_start_utc_ms']!,
+          _scheduledStartUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_scheduledStartUtcMsMeta);
+    }
+    if (data.containsKey('original_expiry_utc_ms')) {
+      context.handle(
+        _originalExpiryUtcMsMeta,
+        originalExpiryUtcMs.isAcceptableOrUnknown(
+          data['original_expiry_utc_ms']!,
+          _originalExpiryUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_originalExpiryUtcMsMeta);
+    }
+    if (data.containsKey('attempt_count')) {
+      context.handle(
+        _attemptCountMeta,
+        attemptCount.isAcceptableOrUnknown(
+          data['attempt_count']!,
+          _attemptCountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_attemptCountMeta);
+    }
+    if (data.containsKey('in_progress')) {
+      context.handle(
+        _inProgressMeta,
+        inProgress.isAcceptableOrUnknown(data['in_progress']!, _inProgressMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_inProgressMeta);
+    }
+    if (data.containsKey('owner_process_id')) {
+      context.handle(
+        _ownerProcessIdMeta,
+        ownerProcessId.isAcceptableOrUnknown(
+          data['owner_process_id']!,
+          _ownerProcessIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('lease_until_utc_ms')) {
+      context.handle(
+        _leaseUntilUtcMsMeta,
+        leaseUntilUtcMs.isAcceptableOrUnknown(
+          data['lease_until_utc_ms']!,
+          _leaseUntilUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at_utc_ms')) {
+      context.handle(
+        _updatedAtUtcMsMeta,
+        updatedAtUtcMs.isAcceptableOrUnknown(
+          data['updated_at_utc_ms']!,
+          _updatedAtUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtUtcMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {localDateKey, windowId};
+  @override
+  ReminderWorkAttempt map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReminderWorkAttempt(
+      localDateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_date_key'],
+      )!,
+      windowId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}window_id'],
+      )!,
+      scheduledStartUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}scheduled_start_utc_ms'],
+      )!,
+      originalExpiryUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}original_expiry_utc_ms'],
+      )!,
+      attemptCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempt_count'],
+      )!,
+      inProgress: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}in_progress'],
+      )!,
+      ownerProcessId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}owner_process_id'],
+      ),
+      leaseUntilUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}lease_until_utc_ms'],
+      ),
+      updatedAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_utc_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $ReminderWorkAttemptsTable createAlias(String alias) {
+    return $ReminderWorkAttemptsTable(attachedDatabase, alias);
+  }
+}
+
+class ReminderWorkAttempt extends DataClass
+    implements Insertable<ReminderWorkAttempt> {
+  final String localDateKey;
+  final String windowId;
+  final int scheduledStartUtcMs;
+  final int originalExpiryUtcMs;
+  final int attemptCount;
+  final bool inProgress;
+  final int? ownerProcessId;
+  final int? leaseUntilUtcMs;
+  final int updatedAtUtcMs;
+  const ReminderWorkAttempt({
+    required this.localDateKey,
+    required this.windowId,
+    required this.scheduledStartUtcMs,
+    required this.originalExpiryUtcMs,
+    required this.attemptCount,
+    required this.inProgress,
+    this.ownerProcessId,
+    this.leaseUntilUtcMs,
+    required this.updatedAtUtcMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['local_date_key'] = Variable<String>(localDateKey);
+    map['window_id'] = Variable<String>(windowId);
+    map['scheduled_start_utc_ms'] = Variable<int>(scheduledStartUtcMs);
+    map['original_expiry_utc_ms'] = Variable<int>(originalExpiryUtcMs);
+    map['attempt_count'] = Variable<int>(attemptCount);
+    map['in_progress'] = Variable<bool>(inProgress);
+    if (!nullToAbsent || ownerProcessId != null) {
+      map['owner_process_id'] = Variable<int>(ownerProcessId);
+    }
+    if (!nullToAbsent || leaseUntilUtcMs != null) {
+      map['lease_until_utc_ms'] = Variable<int>(leaseUntilUtcMs);
+    }
+    map['updated_at_utc_ms'] = Variable<int>(updatedAtUtcMs);
+    return map;
+  }
+
+  ReminderWorkAttemptsCompanion toCompanion(bool nullToAbsent) {
+    return ReminderWorkAttemptsCompanion(
+      localDateKey: Value(localDateKey),
+      windowId: Value(windowId),
+      scheduledStartUtcMs: Value(scheduledStartUtcMs),
+      originalExpiryUtcMs: Value(originalExpiryUtcMs),
+      attemptCount: Value(attemptCount),
+      inProgress: Value(inProgress),
+      ownerProcessId: ownerProcessId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ownerProcessId),
+      leaseUntilUtcMs: leaseUntilUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(leaseUntilUtcMs),
+      updatedAtUtcMs: Value(updatedAtUtcMs),
+    );
+  }
+
+  factory ReminderWorkAttempt.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReminderWorkAttempt(
+      localDateKey: serializer.fromJson<String>(json['localDateKey']),
+      windowId: serializer.fromJson<String>(json['windowId']),
+      scheduledStartUtcMs: serializer.fromJson<int>(
+        json['scheduledStartUtcMs'],
+      ),
+      originalExpiryUtcMs: serializer.fromJson<int>(
+        json['originalExpiryUtcMs'],
+      ),
+      attemptCount: serializer.fromJson<int>(json['attemptCount']),
+      inProgress: serializer.fromJson<bool>(json['inProgress']),
+      ownerProcessId: serializer.fromJson<int?>(json['ownerProcessId']),
+      leaseUntilUtcMs: serializer.fromJson<int?>(json['leaseUntilUtcMs']),
+      updatedAtUtcMs: serializer.fromJson<int>(json['updatedAtUtcMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'localDateKey': serializer.toJson<String>(localDateKey),
+      'windowId': serializer.toJson<String>(windowId),
+      'scheduledStartUtcMs': serializer.toJson<int>(scheduledStartUtcMs),
+      'originalExpiryUtcMs': serializer.toJson<int>(originalExpiryUtcMs),
+      'attemptCount': serializer.toJson<int>(attemptCount),
+      'inProgress': serializer.toJson<bool>(inProgress),
+      'ownerProcessId': serializer.toJson<int?>(ownerProcessId),
+      'leaseUntilUtcMs': serializer.toJson<int?>(leaseUntilUtcMs),
+      'updatedAtUtcMs': serializer.toJson<int>(updatedAtUtcMs),
+    };
+  }
+
+  ReminderWorkAttempt copyWith({
+    String? localDateKey,
+    String? windowId,
+    int? scheduledStartUtcMs,
+    int? originalExpiryUtcMs,
+    int? attemptCount,
+    bool? inProgress,
+    Value<int?> ownerProcessId = const Value.absent(),
+    Value<int?> leaseUntilUtcMs = const Value.absent(),
+    int? updatedAtUtcMs,
+  }) => ReminderWorkAttempt(
+    localDateKey: localDateKey ?? this.localDateKey,
+    windowId: windowId ?? this.windowId,
+    scheduledStartUtcMs: scheduledStartUtcMs ?? this.scheduledStartUtcMs,
+    originalExpiryUtcMs: originalExpiryUtcMs ?? this.originalExpiryUtcMs,
+    attemptCount: attemptCount ?? this.attemptCount,
+    inProgress: inProgress ?? this.inProgress,
+    ownerProcessId: ownerProcessId.present
+        ? ownerProcessId.value
+        : this.ownerProcessId,
+    leaseUntilUtcMs: leaseUntilUtcMs.present
+        ? leaseUntilUtcMs.value
+        : this.leaseUntilUtcMs,
+    updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
+  );
+  ReminderWorkAttempt copyWithCompanion(ReminderWorkAttemptsCompanion data) {
+    return ReminderWorkAttempt(
+      localDateKey: data.localDateKey.present
+          ? data.localDateKey.value
+          : this.localDateKey,
+      windowId: data.windowId.present ? data.windowId.value : this.windowId,
+      scheduledStartUtcMs: data.scheduledStartUtcMs.present
+          ? data.scheduledStartUtcMs.value
+          : this.scheduledStartUtcMs,
+      originalExpiryUtcMs: data.originalExpiryUtcMs.present
+          ? data.originalExpiryUtcMs.value
+          : this.originalExpiryUtcMs,
+      attemptCount: data.attemptCount.present
+          ? data.attemptCount.value
+          : this.attemptCount,
+      inProgress: data.inProgress.present
+          ? data.inProgress.value
+          : this.inProgress,
+      ownerProcessId: data.ownerProcessId.present
+          ? data.ownerProcessId.value
+          : this.ownerProcessId,
+      leaseUntilUtcMs: data.leaseUntilUtcMs.present
+          ? data.leaseUntilUtcMs.value
+          : this.leaseUntilUtcMs,
+      updatedAtUtcMs: data.updatedAtUtcMs.present
+          ? data.updatedAtUtcMs.value
+          : this.updatedAtUtcMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderWorkAttempt(')
+          ..write('localDateKey: $localDateKey, ')
+          ..write('windowId: $windowId, ')
+          ..write('scheduledStartUtcMs: $scheduledStartUtcMs, ')
+          ..write('originalExpiryUtcMs: $originalExpiryUtcMs, ')
+          ..write('attemptCount: $attemptCount, ')
+          ..write('inProgress: $inProgress, ')
+          ..write('ownerProcessId: $ownerProcessId, ')
+          ..write('leaseUntilUtcMs: $leaseUntilUtcMs, ')
+          ..write('updatedAtUtcMs: $updatedAtUtcMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    localDateKey,
+    windowId,
+    scheduledStartUtcMs,
+    originalExpiryUtcMs,
+    attemptCount,
+    inProgress,
+    ownerProcessId,
+    leaseUntilUtcMs,
+    updatedAtUtcMs,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReminderWorkAttempt &&
+          other.localDateKey == this.localDateKey &&
+          other.windowId == this.windowId &&
+          other.scheduledStartUtcMs == this.scheduledStartUtcMs &&
+          other.originalExpiryUtcMs == this.originalExpiryUtcMs &&
+          other.attemptCount == this.attemptCount &&
+          other.inProgress == this.inProgress &&
+          other.ownerProcessId == this.ownerProcessId &&
+          other.leaseUntilUtcMs == this.leaseUntilUtcMs &&
+          other.updatedAtUtcMs == this.updatedAtUtcMs);
+}
+
+class ReminderWorkAttemptsCompanion
+    extends UpdateCompanion<ReminderWorkAttempt> {
+  final Value<String> localDateKey;
+  final Value<String> windowId;
+  final Value<int> scheduledStartUtcMs;
+  final Value<int> originalExpiryUtcMs;
+  final Value<int> attemptCount;
+  final Value<bool> inProgress;
+  final Value<int?> ownerProcessId;
+  final Value<int?> leaseUntilUtcMs;
+  final Value<int> updatedAtUtcMs;
+  final Value<int> rowid;
+  const ReminderWorkAttemptsCompanion({
+    this.localDateKey = const Value.absent(),
+    this.windowId = const Value.absent(),
+    this.scheduledStartUtcMs = const Value.absent(),
+    this.originalExpiryUtcMs = const Value.absent(),
+    this.attemptCount = const Value.absent(),
+    this.inProgress = const Value.absent(),
+    this.ownerProcessId = const Value.absent(),
+    this.leaseUntilUtcMs = const Value.absent(),
+    this.updatedAtUtcMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReminderWorkAttemptsCompanion.insert({
+    required String localDateKey,
+    required String windowId,
+    required int scheduledStartUtcMs,
+    required int originalExpiryUtcMs,
+    required int attemptCount,
+    required bool inProgress,
+    this.ownerProcessId = const Value.absent(),
+    this.leaseUntilUtcMs = const Value.absent(),
+    required int updatedAtUtcMs,
+    this.rowid = const Value.absent(),
+  }) : localDateKey = Value(localDateKey),
+       windowId = Value(windowId),
+       scheduledStartUtcMs = Value(scheduledStartUtcMs),
+       originalExpiryUtcMs = Value(originalExpiryUtcMs),
+       attemptCount = Value(attemptCount),
+       inProgress = Value(inProgress),
+       updatedAtUtcMs = Value(updatedAtUtcMs);
+  static Insertable<ReminderWorkAttempt> custom({
+    Expression<String>? localDateKey,
+    Expression<String>? windowId,
+    Expression<int>? scheduledStartUtcMs,
+    Expression<int>? originalExpiryUtcMs,
+    Expression<int>? attemptCount,
+    Expression<bool>? inProgress,
+    Expression<int>? ownerProcessId,
+    Expression<int>? leaseUntilUtcMs,
+    Expression<int>? updatedAtUtcMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (localDateKey != null) 'local_date_key': localDateKey,
+      if (windowId != null) 'window_id': windowId,
+      if (scheduledStartUtcMs != null)
+        'scheduled_start_utc_ms': scheduledStartUtcMs,
+      if (originalExpiryUtcMs != null)
+        'original_expiry_utc_ms': originalExpiryUtcMs,
+      if (attemptCount != null) 'attempt_count': attemptCount,
+      if (inProgress != null) 'in_progress': inProgress,
+      if (ownerProcessId != null) 'owner_process_id': ownerProcessId,
+      if (leaseUntilUtcMs != null) 'lease_until_utc_ms': leaseUntilUtcMs,
+      if (updatedAtUtcMs != null) 'updated_at_utc_ms': updatedAtUtcMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReminderWorkAttemptsCompanion copyWith({
+    Value<String>? localDateKey,
+    Value<String>? windowId,
+    Value<int>? scheduledStartUtcMs,
+    Value<int>? originalExpiryUtcMs,
+    Value<int>? attemptCount,
+    Value<bool>? inProgress,
+    Value<int?>? ownerProcessId,
+    Value<int?>? leaseUntilUtcMs,
+    Value<int>? updatedAtUtcMs,
+    Value<int>? rowid,
+  }) {
+    return ReminderWorkAttemptsCompanion(
+      localDateKey: localDateKey ?? this.localDateKey,
+      windowId: windowId ?? this.windowId,
+      scheduledStartUtcMs: scheduledStartUtcMs ?? this.scheduledStartUtcMs,
+      originalExpiryUtcMs: originalExpiryUtcMs ?? this.originalExpiryUtcMs,
+      attemptCount: attemptCount ?? this.attemptCount,
+      inProgress: inProgress ?? this.inProgress,
+      ownerProcessId: ownerProcessId ?? this.ownerProcessId,
+      leaseUntilUtcMs: leaseUntilUtcMs ?? this.leaseUntilUtcMs,
+      updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (localDateKey.present) {
+      map['local_date_key'] = Variable<String>(localDateKey.value);
+    }
+    if (windowId.present) {
+      map['window_id'] = Variable<String>(windowId.value);
+    }
+    if (scheduledStartUtcMs.present) {
+      map['scheduled_start_utc_ms'] = Variable<int>(scheduledStartUtcMs.value);
+    }
+    if (originalExpiryUtcMs.present) {
+      map['original_expiry_utc_ms'] = Variable<int>(originalExpiryUtcMs.value);
+    }
+    if (attemptCount.present) {
+      map['attempt_count'] = Variable<int>(attemptCount.value);
+    }
+    if (inProgress.present) {
+      map['in_progress'] = Variable<bool>(inProgress.value);
+    }
+    if (ownerProcessId.present) {
+      map['owner_process_id'] = Variable<int>(ownerProcessId.value);
+    }
+    if (leaseUntilUtcMs.present) {
+      map['lease_until_utc_ms'] = Variable<int>(leaseUntilUtcMs.value);
+    }
+    if (updatedAtUtcMs.present) {
+      map['updated_at_utc_ms'] = Variable<int>(updatedAtUtcMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderWorkAttemptsCompanion(')
+          ..write('localDateKey: $localDateKey, ')
+          ..write('windowId: $windowId, ')
+          ..write('scheduledStartUtcMs: $scheduledStartUtcMs, ')
+          ..write('originalExpiryUtcMs: $originalExpiryUtcMs, ')
+          ..write('attemptCount: $attemptCount, ')
+          ..write('inProgress: $inProgress, ')
+          ..write('ownerProcessId: $ownerProcessId, ')
+          ..write('leaseUntilUtcMs: $leaseUntilUtcMs, ')
+          ..write('updatedAtUtcMs: $updatedAtUtcMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2603,6 +4744,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $GoalHistoryEventsTable(this);
   late final $TaskHistoryEventsTable taskHistoryEvents =
       $TaskHistoryEventsTable(this);
+  late final $ReminderPreferencesTable reminderPreferences =
+      $ReminderPreferencesTable(this);
+  late final $ReminderWindowPreferencesTable reminderWindowPreferences =
+      $ReminderWindowPreferencesTable(this);
+  late final $ReminderCheckInRecordsTable reminderCheckInRecords =
+      $ReminderCheckInRecordsTable(this);
+  late final $ReminderWorkAttemptsTable reminderWorkAttempts =
+      $ReminderWorkAttemptsTable(this);
   late final Index idxTasksGoalId = Index(
     'idx_tasks_goal_id',
     'CREATE INDEX idx_tasks_goal_id ON tasks (goal_id)',
@@ -2623,6 +4772,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_task_history_events_occurred_at',
     'CREATE INDEX idx_task_history_events_occurred_at ON task_history_events (occurred_at)',
   );
+  late final Index idxReminderCheckInRecordsState = Index(
+    'idx_reminder_check_in_records_state',
+    'CREATE INDEX idx_reminder_check_in_records_state ON reminder_check_in_records (state)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2632,11 +4785,16 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     tasks,
     goalHistoryEvents,
     taskHistoryEvents,
+    reminderPreferences,
+    reminderWindowPreferences,
+    reminderCheckInRecords,
+    reminderWorkAttempts,
     idxTasksGoalId,
     idxGoalHistoryEventsGoalId,
     idxGoalHistoryEventsOccurredAt,
     idxTaskHistoryEventsTaskId,
     idxTaskHistoryEventsOccurredAt,
+    idxReminderCheckInRecordsState,
   ];
 }
 
@@ -4323,6 +6481,1114 @@ typedef $$TaskHistoryEventsTableProcessedTableManager =
       TaskHistoryEvent,
       PrefetchHooks Function()
     >;
+typedef $$ReminderPreferencesTableCreateCompanionBuilder =
+    ReminderPreferencesCompanion Function({
+      required String id,
+      Value<bool> remindersEnabled,
+      Value<bool> quietHoursEnabled,
+      Value<int> quietHoursStartMinute,
+      Value<int> quietHoursEndMinute,
+      required int updatedAtUtcMs,
+      Value<int> rowid,
+    });
+typedef $$ReminderPreferencesTableUpdateCompanionBuilder =
+    ReminderPreferencesCompanion Function({
+      Value<String> id,
+      Value<bool> remindersEnabled,
+      Value<bool> quietHoursEnabled,
+      Value<int> quietHoursStartMinute,
+      Value<int> quietHoursEndMinute,
+      Value<int> updatedAtUtcMs,
+      Value<int> rowid,
+    });
+
+class $$ReminderPreferencesTableFilterComposer
+    extends Composer<_$AppDatabase, $ReminderPreferencesTable> {
+  $$ReminderPreferencesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get remindersEnabled => $composableBuilder(
+    column: $table.remindersEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get quietHoursEnabled => $composableBuilder(
+    column: $table.quietHoursEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quietHoursStartMinute => $composableBuilder(
+    column: $table.quietHoursStartMinute,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quietHoursEndMinute => $composableBuilder(
+    column: $table.quietHoursEndMinute,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReminderPreferencesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ReminderPreferencesTable> {
+  $$ReminderPreferencesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get remindersEnabled => $composableBuilder(
+    column: $table.remindersEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get quietHoursEnabled => $composableBuilder(
+    column: $table.quietHoursEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quietHoursStartMinute => $composableBuilder(
+    column: $table.quietHoursStartMinute,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quietHoursEndMinute => $composableBuilder(
+    column: $table.quietHoursEndMinute,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReminderPreferencesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ReminderPreferencesTable> {
+  $$ReminderPreferencesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<bool> get remindersEnabled => $composableBuilder(
+    column: $table.remindersEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get quietHoursEnabled => $composableBuilder(
+    column: $table.quietHoursEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quietHoursStartMinute => $composableBuilder(
+    column: $table.quietHoursStartMinute,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quietHoursEndMinute => $composableBuilder(
+    column: $table.quietHoursEndMinute,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => column,
+  );
+}
+
+class $$ReminderPreferencesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ReminderPreferencesTable,
+          ReminderPreference,
+          $$ReminderPreferencesTableFilterComposer,
+          $$ReminderPreferencesTableOrderingComposer,
+          $$ReminderPreferencesTableAnnotationComposer,
+          $$ReminderPreferencesTableCreateCompanionBuilder,
+          $$ReminderPreferencesTableUpdateCompanionBuilder,
+          (
+            ReminderPreference,
+            BaseReferences<
+              _$AppDatabase,
+              $ReminderPreferencesTable,
+              ReminderPreference
+            >,
+          ),
+          ReminderPreference,
+          PrefetchHooks Function()
+        > {
+  $$ReminderPreferencesTableTableManager(
+    _$AppDatabase db,
+    $ReminderPreferencesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReminderPreferencesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReminderPreferencesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ReminderPreferencesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<bool> remindersEnabled = const Value.absent(),
+                Value<bool> quietHoursEnabled = const Value.absent(),
+                Value<int> quietHoursStartMinute = const Value.absent(),
+                Value<int> quietHoursEndMinute = const Value.absent(),
+                Value<int> updatedAtUtcMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderPreferencesCompanion(
+                id: id,
+                remindersEnabled: remindersEnabled,
+                quietHoursEnabled: quietHoursEnabled,
+                quietHoursStartMinute: quietHoursStartMinute,
+                quietHoursEndMinute: quietHoursEndMinute,
+                updatedAtUtcMs: updatedAtUtcMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<bool> remindersEnabled = const Value.absent(),
+                Value<bool> quietHoursEnabled = const Value.absent(),
+                Value<int> quietHoursStartMinute = const Value.absent(),
+                Value<int> quietHoursEndMinute = const Value.absent(),
+                required int updatedAtUtcMs,
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderPreferencesCompanion.insert(
+                id: id,
+                remindersEnabled: remindersEnabled,
+                quietHoursEnabled: quietHoursEnabled,
+                quietHoursStartMinute: quietHoursStartMinute,
+                quietHoursEndMinute: quietHoursEndMinute,
+                updatedAtUtcMs: updatedAtUtcMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReminderPreferencesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ReminderPreferencesTable,
+      ReminderPreference,
+      $$ReminderPreferencesTableFilterComposer,
+      $$ReminderPreferencesTableOrderingComposer,
+      $$ReminderPreferencesTableAnnotationComposer,
+      $$ReminderPreferencesTableCreateCompanionBuilder,
+      $$ReminderPreferencesTableUpdateCompanionBuilder,
+      (
+        ReminderPreference,
+        BaseReferences<
+          _$AppDatabase,
+          $ReminderPreferencesTable,
+          ReminderPreference
+        >,
+      ),
+      ReminderPreference,
+      PrefetchHooks Function()
+    >;
+typedef $$ReminderWindowPreferencesTableCreateCompanionBuilder =
+    ReminderWindowPreferencesCompanion Function({
+      required String windowId,
+      required bool enabled,
+      required int localMinuteOfDay,
+      required int updatedAtUtcMs,
+      Value<int> rowid,
+    });
+typedef $$ReminderWindowPreferencesTableUpdateCompanionBuilder =
+    ReminderWindowPreferencesCompanion Function({
+      Value<String> windowId,
+      Value<bool> enabled,
+      Value<int> localMinuteOfDay,
+      Value<int> updatedAtUtcMs,
+      Value<int> rowid,
+    });
+
+class $$ReminderWindowPreferencesTableFilterComposer
+    extends Composer<_$AppDatabase, $ReminderWindowPreferencesTable> {
+  $$ReminderWindowPreferencesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get windowId => $composableBuilder(
+    column: $table.windowId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get localMinuteOfDay => $composableBuilder(
+    column: $table.localMinuteOfDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReminderWindowPreferencesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ReminderWindowPreferencesTable> {
+  $$ReminderWindowPreferencesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get windowId => $composableBuilder(
+    column: $table.windowId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get localMinuteOfDay => $composableBuilder(
+    column: $table.localMinuteOfDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReminderWindowPreferencesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ReminderWindowPreferencesTable> {
+  $$ReminderWindowPreferencesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get windowId =>
+      $composableBuilder(column: $table.windowId, builder: (column) => column);
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<int> get localMinuteOfDay => $composableBuilder(
+    column: $table.localMinuteOfDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => column,
+  );
+}
+
+class $$ReminderWindowPreferencesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ReminderWindowPreferencesTable,
+          ReminderWindowPreference,
+          $$ReminderWindowPreferencesTableFilterComposer,
+          $$ReminderWindowPreferencesTableOrderingComposer,
+          $$ReminderWindowPreferencesTableAnnotationComposer,
+          $$ReminderWindowPreferencesTableCreateCompanionBuilder,
+          $$ReminderWindowPreferencesTableUpdateCompanionBuilder,
+          (
+            ReminderWindowPreference,
+            BaseReferences<
+              _$AppDatabase,
+              $ReminderWindowPreferencesTable,
+              ReminderWindowPreference
+            >,
+          ),
+          ReminderWindowPreference,
+          PrefetchHooks Function()
+        > {
+  $$ReminderWindowPreferencesTableTableManager(
+    _$AppDatabase db,
+    $ReminderWindowPreferencesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReminderWindowPreferencesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ReminderWindowPreferencesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ReminderWindowPreferencesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> windowId = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int> localMinuteOfDay = const Value.absent(),
+                Value<int> updatedAtUtcMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderWindowPreferencesCompanion(
+                windowId: windowId,
+                enabled: enabled,
+                localMinuteOfDay: localMinuteOfDay,
+                updatedAtUtcMs: updatedAtUtcMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String windowId,
+                required bool enabled,
+                required int localMinuteOfDay,
+                required int updatedAtUtcMs,
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderWindowPreferencesCompanion.insert(
+                windowId: windowId,
+                enabled: enabled,
+                localMinuteOfDay: localMinuteOfDay,
+                updatedAtUtcMs: updatedAtUtcMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReminderWindowPreferencesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ReminderWindowPreferencesTable,
+      ReminderWindowPreference,
+      $$ReminderWindowPreferencesTableFilterComposer,
+      $$ReminderWindowPreferencesTableOrderingComposer,
+      $$ReminderWindowPreferencesTableAnnotationComposer,
+      $$ReminderWindowPreferencesTableCreateCompanionBuilder,
+      $$ReminderWindowPreferencesTableUpdateCompanionBuilder,
+      (
+        ReminderWindowPreference,
+        BaseReferences<
+          _$AppDatabase,
+          $ReminderWindowPreferencesTable,
+          ReminderWindowPreference
+        >,
+      ),
+      ReminderWindowPreference,
+      PrefetchHooks Function()
+    >;
+typedef $$ReminderCheckInRecordsTableCreateCompanionBuilder =
+    ReminderCheckInRecordsCompanion Function({
+      required String localDateKey,
+      required String windowId,
+      required int windowMinuteOfDay,
+      required int evaluatedAtUtcMs,
+      Value<int?> opportunityExpiryUtcMs,
+      Value<String?> decisionCode,
+      required String state,
+      required int attemptCount,
+      Value<int?> lastAttemptAtUtcMs,
+      Value<int?> platformAcceptedAtUtcMs,
+      Value<String?> lastErrorCode,
+      Value<int> rowid,
+    });
+typedef $$ReminderCheckInRecordsTableUpdateCompanionBuilder =
+    ReminderCheckInRecordsCompanion Function({
+      Value<String> localDateKey,
+      Value<String> windowId,
+      Value<int> windowMinuteOfDay,
+      Value<int> evaluatedAtUtcMs,
+      Value<int?> opportunityExpiryUtcMs,
+      Value<String?> decisionCode,
+      Value<String> state,
+      Value<int> attemptCount,
+      Value<int?> lastAttemptAtUtcMs,
+      Value<int?> platformAcceptedAtUtcMs,
+      Value<String?> lastErrorCode,
+      Value<int> rowid,
+    });
+
+class $$ReminderCheckInRecordsTableFilterComposer
+    extends Composer<_$AppDatabase, $ReminderCheckInRecordsTable> {
+  $$ReminderCheckInRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get windowId => $composableBuilder(
+    column: $table.windowId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get windowMinuteOfDay => $composableBuilder(
+    column: $table.windowMinuteOfDay,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get evaluatedAtUtcMs => $composableBuilder(
+    column: $table.evaluatedAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get opportunityExpiryUtcMs => $composableBuilder(
+    column: $table.opportunityExpiryUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get decisionCode => $composableBuilder(
+    column: $table.decisionCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastAttemptAtUtcMs => $composableBuilder(
+    column: $table.lastAttemptAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get platformAcceptedAtUtcMs => $composableBuilder(
+    column: $table.platformAcceptedAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastErrorCode => $composableBuilder(
+    column: $table.lastErrorCode,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReminderCheckInRecordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ReminderCheckInRecordsTable> {
+  $$ReminderCheckInRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get windowId => $composableBuilder(
+    column: $table.windowId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get windowMinuteOfDay => $composableBuilder(
+    column: $table.windowMinuteOfDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get evaluatedAtUtcMs => $composableBuilder(
+    column: $table.evaluatedAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get opportunityExpiryUtcMs => $composableBuilder(
+    column: $table.opportunityExpiryUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get decisionCode => $composableBuilder(
+    column: $table.decisionCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastAttemptAtUtcMs => $composableBuilder(
+    column: $table.lastAttemptAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get platformAcceptedAtUtcMs => $composableBuilder(
+    column: $table.platformAcceptedAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastErrorCode => $composableBuilder(
+    column: $table.lastErrorCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReminderCheckInRecordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ReminderCheckInRecordsTable> {
+  $$ReminderCheckInRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get windowId =>
+      $composableBuilder(column: $table.windowId, builder: (column) => column);
+
+  GeneratedColumn<int> get windowMinuteOfDay => $composableBuilder(
+    column: $table.windowMinuteOfDay,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get evaluatedAtUtcMs => $composableBuilder(
+    column: $table.evaluatedAtUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get opportunityExpiryUtcMs => $composableBuilder(
+    column: $table.opportunityExpiryUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get decisionCode => $composableBuilder(
+    column: $table.decisionCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get state =>
+      $composableBuilder(column: $table.state, builder: (column) => column);
+
+  GeneratedColumn<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastAttemptAtUtcMs => $composableBuilder(
+    column: $table.lastAttemptAtUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get platformAcceptedAtUtcMs => $composableBuilder(
+    column: $table.platformAcceptedAtUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastErrorCode => $composableBuilder(
+    column: $table.lastErrorCode,
+    builder: (column) => column,
+  );
+}
+
+class $$ReminderCheckInRecordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ReminderCheckInRecordsTable,
+          ReminderCheckInRecord,
+          $$ReminderCheckInRecordsTableFilterComposer,
+          $$ReminderCheckInRecordsTableOrderingComposer,
+          $$ReminderCheckInRecordsTableAnnotationComposer,
+          $$ReminderCheckInRecordsTableCreateCompanionBuilder,
+          $$ReminderCheckInRecordsTableUpdateCompanionBuilder,
+          (
+            ReminderCheckInRecord,
+            BaseReferences<
+              _$AppDatabase,
+              $ReminderCheckInRecordsTable,
+              ReminderCheckInRecord
+            >,
+          ),
+          ReminderCheckInRecord,
+          PrefetchHooks Function()
+        > {
+  $$ReminderCheckInRecordsTableTableManager(
+    _$AppDatabase db,
+    $ReminderCheckInRecordsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReminderCheckInRecordsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ReminderCheckInRecordsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ReminderCheckInRecordsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> localDateKey = const Value.absent(),
+                Value<String> windowId = const Value.absent(),
+                Value<int> windowMinuteOfDay = const Value.absent(),
+                Value<int> evaluatedAtUtcMs = const Value.absent(),
+                Value<int?> opportunityExpiryUtcMs = const Value.absent(),
+                Value<String?> decisionCode = const Value.absent(),
+                Value<String> state = const Value.absent(),
+                Value<int> attemptCount = const Value.absent(),
+                Value<int?> lastAttemptAtUtcMs = const Value.absent(),
+                Value<int?> platformAcceptedAtUtcMs = const Value.absent(),
+                Value<String?> lastErrorCode = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderCheckInRecordsCompanion(
+                localDateKey: localDateKey,
+                windowId: windowId,
+                windowMinuteOfDay: windowMinuteOfDay,
+                evaluatedAtUtcMs: evaluatedAtUtcMs,
+                opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+                decisionCode: decisionCode,
+                state: state,
+                attemptCount: attemptCount,
+                lastAttemptAtUtcMs: lastAttemptAtUtcMs,
+                platformAcceptedAtUtcMs: platformAcceptedAtUtcMs,
+                lastErrorCode: lastErrorCode,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String localDateKey,
+                required String windowId,
+                required int windowMinuteOfDay,
+                required int evaluatedAtUtcMs,
+                Value<int?> opportunityExpiryUtcMs = const Value.absent(),
+                Value<String?> decisionCode = const Value.absent(),
+                required String state,
+                required int attemptCount,
+                Value<int?> lastAttemptAtUtcMs = const Value.absent(),
+                Value<int?> platformAcceptedAtUtcMs = const Value.absent(),
+                Value<String?> lastErrorCode = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderCheckInRecordsCompanion.insert(
+                localDateKey: localDateKey,
+                windowId: windowId,
+                windowMinuteOfDay: windowMinuteOfDay,
+                evaluatedAtUtcMs: evaluatedAtUtcMs,
+                opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+                decisionCode: decisionCode,
+                state: state,
+                attemptCount: attemptCount,
+                lastAttemptAtUtcMs: lastAttemptAtUtcMs,
+                platformAcceptedAtUtcMs: platformAcceptedAtUtcMs,
+                lastErrorCode: lastErrorCode,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReminderCheckInRecordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ReminderCheckInRecordsTable,
+      ReminderCheckInRecord,
+      $$ReminderCheckInRecordsTableFilterComposer,
+      $$ReminderCheckInRecordsTableOrderingComposer,
+      $$ReminderCheckInRecordsTableAnnotationComposer,
+      $$ReminderCheckInRecordsTableCreateCompanionBuilder,
+      $$ReminderCheckInRecordsTableUpdateCompanionBuilder,
+      (
+        ReminderCheckInRecord,
+        BaseReferences<
+          _$AppDatabase,
+          $ReminderCheckInRecordsTable,
+          ReminderCheckInRecord
+        >,
+      ),
+      ReminderCheckInRecord,
+      PrefetchHooks Function()
+    >;
+typedef $$ReminderWorkAttemptsTableCreateCompanionBuilder =
+    ReminderWorkAttemptsCompanion Function({
+      required String localDateKey,
+      required String windowId,
+      required int scheduledStartUtcMs,
+      required int originalExpiryUtcMs,
+      required int attemptCount,
+      required bool inProgress,
+      Value<int?> ownerProcessId,
+      Value<int?> leaseUntilUtcMs,
+      required int updatedAtUtcMs,
+      Value<int> rowid,
+    });
+typedef $$ReminderWorkAttemptsTableUpdateCompanionBuilder =
+    ReminderWorkAttemptsCompanion Function({
+      Value<String> localDateKey,
+      Value<String> windowId,
+      Value<int> scheduledStartUtcMs,
+      Value<int> originalExpiryUtcMs,
+      Value<int> attemptCount,
+      Value<bool> inProgress,
+      Value<int?> ownerProcessId,
+      Value<int?> leaseUntilUtcMs,
+      Value<int> updatedAtUtcMs,
+      Value<int> rowid,
+    });
+
+class $$ReminderWorkAttemptsTableFilterComposer
+    extends Composer<_$AppDatabase, $ReminderWorkAttemptsTable> {
+  $$ReminderWorkAttemptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get windowId => $composableBuilder(
+    column: $table.windowId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get scheduledStartUtcMs => $composableBuilder(
+    column: $table.scheduledStartUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get originalExpiryUtcMs => $composableBuilder(
+    column: $table.originalExpiryUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get inProgress => $composableBuilder(
+    column: $table.inProgress,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get ownerProcessId => $composableBuilder(
+    column: $table.ownerProcessId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get leaseUntilUtcMs => $composableBuilder(
+    column: $table.leaseUntilUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReminderWorkAttemptsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ReminderWorkAttemptsTable> {
+  $$ReminderWorkAttemptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get windowId => $composableBuilder(
+    column: $table.windowId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get scheduledStartUtcMs => $composableBuilder(
+    column: $table.scheduledStartUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get originalExpiryUtcMs => $composableBuilder(
+    column: $table.originalExpiryUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get inProgress => $composableBuilder(
+    column: $table.inProgress,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get ownerProcessId => $composableBuilder(
+    column: $table.ownerProcessId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get leaseUntilUtcMs => $composableBuilder(
+    column: $table.leaseUntilUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReminderWorkAttemptsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ReminderWorkAttemptsTable> {
+  $$ReminderWorkAttemptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get windowId =>
+      $composableBuilder(column: $table.windowId, builder: (column) => column);
+
+  GeneratedColumn<int> get scheduledStartUtcMs => $composableBuilder(
+    column: $table.scheduledStartUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get originalExpiryUtcMs => $composableBuilder(
+    column: $table.originalExpiryUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get inProgress => $composableBuilder(
+    column: $table.inProgress,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get ownerProcessId => $composableBuilder(
+    column: $table.ownerProcessId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get leaseUntilUtcMs => $composableBuilder(
+    column: $table.leaseUntilUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtUtcMs => $composableBuilder(
+    column: $table.updatedAtUtcMs,
+    builder: (column) => column,
+  );
+}
+
+class $$ReminderWorkAttemptsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ReminderWorkAttemptsTable,
+          ReminderWorkAttempt,
+          $$ReminderWorkAttemptsTableFilterComposer,
+          $$ReminderWorkAttemptsTableOrderingComposer,
+          $$ReminderWorkAttemptsTableAnnotationComposer,
+          $$ReminderWorkAttemptsTableCreateCompanionBuilder,
+          $$ReminderWorkAttemptsTableUpdateCompanionBuilder,
+          (
+            ReminderWorkAttempt,
+            BaseReferences<
+              _$AppDatabase,
+              $ReminderWorkAttemptsTable,
+              ReminderWorkAttempt
+            >,
+          ),
+          ReminderWorkAttempt,
+          PrefetchHooks Function()
+        > {
+  $$ReminderWorkAttemptsTableTableManager(
+    _$AppDatabase db,
+    $ReminderWorkAttemptsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReminderWorkAttemptsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReminderWorkAttemptsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ReminderWorkAttemptsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> localDateKey = const Value.absent(),
+                Value<String> windowId = const Value.absent(),
+                Value<int> scheduledStartUtcMs = const Value.absent(),
+                Value<int> originalExpiryUtcMs = const Value.absent(),
+                Value<int> attemptCount = const Value.absent(),
+                Value<bool> inProgress = const Value.absent(),
+                Value<int?> ownerProcessId = const Value.absent(),
+                Value<int?> leaseUntilUtcMs = const Value.absent(),
+                Value<int> updatedAtUtcMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderWorkAttemptsCompanion(
+                localDateKey: localDateKey,
+                windowId: windowId,
+                scheduledStartUtcMs: scheduledStartUtcMs,
+                originalExpiryUtcMs: originalExpiryUtcMs,
+                attemptCount: attemptCount,
+                inProgress: inProgress,
+                ownerProcessId: ownerProcessId,
+                leaseUntilUtcMs: leaseUntilUtcMs,
+                updatedAtUtcMs: updatedAtUtcMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String localDateKey,
+                required String windowId,
+                required int scheduledStartUtcMs,
+                required int originalExpiryUtcMs,
+                required int attemptCount,
+                required bool inProgress,
+                Value<int?> ownerProcessId = const Value.absent(),
+                Value<int?> leaseUntilUtcMs = const Value.absent(),
+                required int updatedAtUtcMs,
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderWorkAttemptsCompanion.insert(
+                localDateKey: localDateKey,
+                windowId: windowId,
+                scheduledStartUtcMs: scheduledStartUtcMs,
+                originalExpiryUtcMs: originalExpiryUtcMs,
+                attemptCount: attemptCount,
+                inProgress: inProgress,
+                ownerProcessId: ownerProcessId,
+                leaseUntilUtcMs: leaseUntilUtcMs,
+                updatedAtUtcMs: updatedAtUtcMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReminderWorkAttemptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ReminderWorkAttemptsTable,
+      ReminderWorkAttempt,
+      $$ReminderWorkAttemptsTableFilterComposer,
+      $$ReminderWorkAttemptsTableOrderingComposer,
+      $$ReminderWorkAttemptsTableAnnotationComposer,
+      $$ReminderWorkAttemptsTableCreateCompanionBuilder,
+      $$ReminderWorkAttemptsTableUpdateCompanionBuilder,
+      (
+        ReminderWorkAttempt,
+        BaseReferences<
+          _$AppDatabase,
+          $ReminderWorkAttemptsTable,
+          ReminderWorkAttempt
+        >,
+      ),
+      ReminderWorkAttempt,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4335,4 +7601,18 @@ class $AppDatabaseManager {
       $$GoalHistoryEventsTableTableManager(_db, _db.goalHistoryEvents);
   $$TaskHistoryEventsTableTableManager get taskHistoryEvents =>
       $$TaskHistoryEventsTableTableManager(_db, _db.taskHistoryEvents);
+  $$ReminderPreferencesTableTableManager get reminderPreferences =>
+      $$ReminderPreferencesTableTableManager(_db, _db.reminderPreferences);
+  $$ReminderWindowPreferencesTableTableManager get reminderWindowPreferences =>
+      $$ReminderWindowPreferencesTableTableManager(
+        _db,
+        _db.reminderWindowPreferences,
+      );
+  $$ReminderCheckInRecordsTableTableManager get reminderCheckInRecords =>
+      $$ReminderCheckInRecordsTableTableManager(
+        _db,
+        _db.reminderCheckInRecords,
+      );
+  $$ReminderWorkAttemptsTableTableManager get reminderWorkAttempts =>
+      $$ReminderWorkAttemptsTableTableManager(_db, _db.reminderWorkAttempts);
 }

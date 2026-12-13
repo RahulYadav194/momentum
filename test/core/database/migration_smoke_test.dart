@@ -1,3 +1,6 @@
+// Drift exposes the sqlite3 setup callback but not its database type.
+// ignore_for_file: avoid_dynamic_calls
+
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -249,7 +252,7 @@ void main() {
       final AppDatabase database = AppDatabase(_versionFiveDatabase());
       addTearDown(database.close);
 
-      expect(database.schemaVersion, 6);
+      expect(database.schemaVersion, 10);
       final tasks = await database.select(database.tasks).get();
       expect(tasks, hasLength(3));
       expect(tasks.map((task) => task.goalId), everyElement(isNull));
@@ -314,17 +317,1003 @@ void main() {
     },
   );
 
+  test('migrates schema v6 without changing task or Goal data', () async {
+    final AppDatabase database = AppDatabase(_versionSixDatabase());
+    addTearDown(database.close);
+
+    expect(database.schemaVersion, 10);
+    final task = await database.select(database.tasks).getSingle();
+    expect(task.id, 'preserved-v6');
+    expect(task.goalId, 'preserved-goal-v6');
+    expect(task.status, TaskStatus.completed);
+    expect(task.plannedDate, DateTime(2026, 10, 25));
+    expect(task.dueDate, DateTime(2026, 10, 30));
+    expect(task.completedAt, DateTime(2026, 10, 24, 18));
+
+    final goal = await database.select(database.goals).getSingle();
+    expect(goal.id, 'preserved-goal-v6');
+    expect(goal.title, 'Existing Goal');
+    expect(goal.createdAt, DateTime(2026, 10, 20, 9));
+
+    final goalEvent = await database
+        .select(database.goalHistoryEvents)
+        .getSingle();
+    expect(goalEvent.id, 'preserved-goal-event-v6');
+    expect(goalEvent.goalId, 'preserved-goal-v6');
+    expect(goalEvent.eventType.name, 'created');
+    expect(goalEvent.occurredAt, DateTime(2026, 10, 20, 9));
+    expect(await database.select(database.reminderWorkAttempts).get(), isEmpty);
+
+    final taskEvent = await database
+        .select(database.taskHistoryEvents)
+        .getSingle();
+    expect(taskEvent.id, 'preserved-completion-v6');
+    expect(taskEvent.occurredAt, DateTime(2026, 10, 24, 18));
+    expect(taskEvent.newStatus, 'completed');
+
+    final preferences = await database
+        .select(database.reminderPreferences)
+        .getSingle();
+    expect(preferences.id, 'local');
+    expect(preferences.remindersEnabled, isFalse);
+    expect(preferences.quietHoursEnabled, isTrue);
+    expect(preferences.quietHoursStartMinute, 1380);
+    expect(preferences.quietHoursEndMinute, 480);
+
+    final windows = await database
+        .select(database.reminderWindowPreferences)
+        .get();
+    expect(
+      windows.map((window) => (window.windowId, window.localMinuteOfDay)),
+      unorderedEquals(<(String, int)>[
+        ('morning_overview', 540),
+        ('afternoon_progress', 840),
+        ('evening_progress', 1080),
+        ('day_wrap_up', 1320),
+      ]),
+    );
+    expect(windows.every((window) => window.enabled), isTrue);
+    expect(await database.select(database.reminderWorkAttempts).get(), isEmpty);
+    await _expectHistoryIndexes(database);
+  });
+
   test('fresh databases have the current schema and history indexes', () async {
     final AppDatabase database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
 
-    expect(database.schemaVersion, 6);
+    expect(database.schemaVersion, 10);
     expect(await database.select(database.tasks).get(), isEmpty);
     expect(await database.select(database.goals).get(), isEmpty);
     expect(await database.select(database.taskHistoryEvents).get(), isEmpty);
     expect(await database.select(database.goalHistoryEvents).get(), isEmpty);
+    expect(
+      await database.select(database.reminderPreferences).get(),
+      hasLength(1),
+    );
+    expect(
+      await database.select(database.reminderWindowPreferences).get(),
+      hasLength(4),
+    );
+    expect(await database.select(database.reminderWorkAttempts).get(), isEmpty);
     await _expectHistoryIndexes(database);
   });
+
+  test(
+    'v9 migration adds nullable immutable opportunity expiry without rewriting rows',
+    () async {
+      final AppDatabase database = AppDatabase(_versionNineDatabase());
+      addTearDown(database.close);
+
+      final record = await database
+          .select(database.reminderCheckInRecords)
+          .getSingle();
+
+      expect(database.schemaVersion, 10);
+      expect(record.localDateKey, '2026-12-06');
+      expect(record.windowId, 'morning_overview');
+      expect(record.decisionCode, 'eligible');
+      expect(record.state, 'ready');
+      expect(record.opportunityExpiryUtcMs, isNull);
+      expect(
+        (await database.customSelect('PRAGMA user_version').getSingle())
+            .read<int>('user_version'),
+        10,
+      );
+    },
+  );
+
+  test(
+    'v8 migration adds attempt state without changing existing rows',
+    () async {
+      late dynamic sqliteDatabase;
+      final AppDatabase database = AppDatabase(
+        _versionSevenDatabase(
+          captureDatabase: (dynamic rawDatabase) {
+            sqliteDatabase = rawDatabase;
+          },
+        ),
+      );
+      addTearDown(database.close);
+
+      final records = await database
+          .select(database.reminderCheckInRecords)
+          .get();
+      expect(records, hasLength(7));
+      final List<List<Object?>> originalLedgerRows = _rawV7LedgerRows(
+        sqliteDatabase,
+      );
+      final List<List<Object?>> originalTaskRows = <List<Object?>>[
+        for (final dynamic row in sqliteDatabase.select(
+          '''
+          SELECT id, title, status, priority, created_at, updated_at,
+                 completed_at
+          FROM tasks ORDER BY id
+        '''
+              .trim(),
+        ))
+          <Object?>[
+            row['id'],
+            row['title'],
+            row['status'],
+            row['priority'],
+            row['created_at'],
+            row['updated_at'],
+            row['completed_at'],
+          ],
+      ];
+
+      sqliteDatabase.execute('DROP TABLE reminder_work_attempts');
+      sqliteDatabase.execute(
+        'ALTER TABLE reminder_check_in_records '
+        'DROP COLUMN opportunity_expiry_utc_ms',
+      );
+      sqliteDatabase.execute('PRAGMA user_version = 8');
+      final AppDatabase migratedDatabase = AppDatabase(
+        NativeDatabase.opened(sqliteDatabase, closeUnderlyingOnClose: false),
+      );
+      addTearDown(migratedDatabase.close);
+
+      expect(
+        await migratedDatabase
+            .select(migratedDatabase.reminderWorkAttempts)
+            .get(),
+        isEmpty,
+      );
+      expect(_rawV7LedgerRows(sqliteDatabase), originalLedgerRows);
+      expect(<List<Object?>>[
+        for (final dynamic row in sqliteDatabase.select(
+          '''
+            SELECT id, title, status, priority, created_at, updated_at,
+                   completed_at
+            FROM tasks ORDER BY id
+          '''
+              .trim(),
+        ))
+          <Object?>[
+            row['id'],
+            row['title'],
+            row['status'],
+            row['priority'],
+            row['created_at'],
+            row['updated_at'],
+            row['completed_at'],
+          ],
+      ], originalTaskRows);
+      expect(
+        sqliteDatabase.select('PRAGMA user_version').single['user_version'],
+        10,
+      );
+    },
+  );
+
+  test(
+    'v8 migration rolls back if the work-attempt table already exists',
+    () async {
+      late dynamic sqliteDatabase;
+      final AppDatabase database = AppDatabase(
+        NativeDatabase.memory(
+          setup: (dynamic rawDatabase) {
+            sqliteDatabase = rawDatabase;
+            rawDatabase.execute(
+              'CREATE TABLE reminder_work_attempts (sentinel INTEGER NOT NULL)',
+            );
+            rawDatabase.execute('PRAGMA user_version = 8');
+          },
+        ),
+      );
+      addTearDown(database.close);
+
+      await expectLater(
+        database.select(database.reminderWorkAttempts).get(),
+        throwsA(
+          predicate(
+            (Object error) =>
+                error.toString().contains('unversioned attempt table'),
+          ),
+        ),
+      );
+      expect(
+        sqliteDatabase.select('PRAGMA user_version').single['user_version'],
+        8,
+      );
+      expect(
+        sqliteDatabase.select('PRAGMA table_info(reminder_work_attempts)'),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'v7 migration preserves reminder records and enforces accepted attempts',
+    () async {
+      final AppDatabase database = AppDatabase(_versionSevenDatabase());
+      addTearDown(database.close);
+
+      final records = await database
+          .select(database.reminderCheckInRecords)
+          .get();
+      expect(
+        await database.select(database.reminderWorkAttempts).get(),
+        isEmpty,
+      );
+      expect(records, hasLength(7));
+      expect(
+        records.map(
+          (record) => (
+            record.localDateKey,
+            record.windowId,
+            record.windowMinuteOfDay,
+            record.evaluatedAtUtcMs,
+            record.decisionCode,
+            record.state,
+            record.attemptCount,
+            record.lastAttemptAtUtcMs,
+            record.platformAcceptedAtUtcMs,
+            record.lastErrorCode,
+          ),
+        ),
+        unorderedEquals(<
+          (String, String, int, int, String?, String, int, int?, int?, String?)
+        >[
+          (
+            '2026-10-25',
+            'morning_overview',
+            540,
+            100,
+            'no_pending_tasks',
+            'suppressed',
+            0,
+            null,
+            null,
+            null,
+          ),
+          (
+            '2026-10-25',
+            'afternoon_progress',
+            840,
+            150,
+            'eligible',
+            'ready',
+            0,
+            null,
+            null,
+            null,
+          ),
+          (
+            '2026-10-25',
+            'evening_progress',
+            1080,
+            200,
+            'eligible',
+            'submitting',
+            1,
+            200,
+            null,
+            null,
+          ),
+          (
+            '2026-10-25',
+            'day_wrap_up',
+            1320,
+            300,
+            'eligible',
+            'accepted_by_platform',
+            1,
+            300,
+            301,
+            null,
+          ),
+          (
+            '2026-10-26',
+            'morning_overview',
+            540,
+            400,
+            'eligible',
+            'failed',
+            1,
+            400,
+            null,
+            'platform_error',
+          ),
+          (
+            '2026-10-26',
+            'afternoon_progress',
+            840,
+            500,
+            'eligible',
+            'unknown',
+            1,
+            500,
+            null,
+            'outcome_unknown',
+          ),
+          (
+            '2026-10-26',
+            'evening_progress',
+            1080,
+            600,
+            'eligible',
+            'expired',
+            0,
+            null,
+            null,
+            null,
+          ),
+        ]),
+      );
+
+      final preferences =
+          (await database.select(database.reminderPreferences).get()).single;
+      expect(preferences.remindersEnabled, isTrue);
+      expect(preferences.quietHoursStartMinute, 1380);
+      expect(preferences.quietHoursEndMinute, 480);
+      expect(preferences.updatedAtUtcMs, 700);
+      final windowPreferences = await database
+          .select(database.reminderWindowPreferences)
+          .get();
+      expect(
+        windowPreferences.map(
+          (window) =>
+              (window.windowId, window.enabled, window.localMinuteOfDay),
+        ),
+        unorderedEquals(<(String, bool, int)>[
+          ('morning_overview', true, 555),
+          ('afternoon_progress', true, 840),
+          ('evening_progress', true, 1080),
+          ('day_wrap_up', true, 1320),
+        ]),
+      );
+      final legacyTask = (await database.select(database.tasks).get()).single;
+      expect(legacyTask.id, 'legacy-v7-task');
+      expect(legacyTask.title, 'Unchanged legacy task');
+      expect(legacyTask.priority.name, 'high');
+
+      await expectLater(
+        database
+            .into(database.reminderCheckInRecords)
+            .insert(
+              ReminderCheckInRecordsCompanion.insert(
+                localDateKey: '2026-10-27',
+                windowId: 'morning_overview',
+                windowMinuteOfDay: 540,
+                evaluatedAtUtcMs: 600,
+                decisionCode: const drift.Value('eligible'),
+                state: 'accepted_by_platform',
+                attemptCount: 0,
+                lastAttemptAtUtcMs: const drift.Value(null),
+                platformAcceptedAtUtcMs: const drift.Value(601),
+                lastErrorCode: const drift.Value(null),
+              ),
+            ),
+        throwsA(
+          predicate(
+            (Object error) =>
+                error.toString().contains('CHECK constraint failed'),
+          ),
+        ),
+      );
+
+      final indexes = await database
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'index' "
+            "AND name = 'idx_reminder_check_in_records_state'",
+          )
+          .get();
+      expect(indexes, hasLength(1));
+    },
+  );
+  test(
+    'v7 migration rejects accepted records without an attempt atomically',
+    () async {
+      late dynamic sqliteDatabase;
+      late List<List<Object?>> originalRows;
+      final AppDatabase database = AppDatabase(
+        _versionSevenDatabase(
+          invalidAcceptedRecord: true,
+          captureDatabase: (dynamic rawDatabase) {
+            sqliteDatabase = rawDatabase;
+            originalRows = _rawV7LedgerRows(rawDatabase);
+          },
+        ),
+      );
+      addTearDown(database.close);
+
+      await expectLater(
+        database.select(database.reminderCheckInRecords).get(),
+        throwsA(
+          predicate(
+            (Object error) =>
+                error.toString().contains('accepted records lack an attempt'),
+          ),
+        ),
+      );
+
+      expect(_rawV7LedgerRows(sqliteDatabase), equals(originalRows));
+      _expectV7MigrationArtifactsUnchanged(sqliteDatabase);
+      final accepted = sqliteDatabase.select('''
+      SELECT attempt_count, last_attempt_at_utc_ms, platform_accepted_at_utc_ms
+      FROM reminder_check_in_records
+      WHERE state = 'accepted_by_platform'
+    ''').single;
+      expect(accepted['attempt_count'], 0);
+      expect(accepted['last_attempt_at_utc_ms'], isNull);
+      expect(accepted['platform_accepted_at_utc_ms'], 301);
+    },
+  );
+
+  test(
+    'v7 migration rolls back a failed table rebuild and can be retried',
+    () async {
+      late dynamic sqliteDatabase;
+      late List<List<Object?>> originalRows;
+      final AppDatabase database = AppDatabase(
+        _versionSevenDatabase(
+          restrictLedgerDrop: true,
+          captureDatabase: (dynamic rawDatabase) {
+            sqliteDatabase = rawDatabase;
+            originalRows = _rawV7LedgerRows(rawDatabase);
+          },
+        ),
+      );
+      addTearDown(database.close);
+
+      await expectLater(
+        database.select(database.reminderCheckInRecords).get(),
+        throwsA(
+          predicate(
+            (Object error) =>
+                error.toString().contains('FOREIGN KEY constraint failed'),
+          ),
+        ),
+      );
+
+      expect(_rawV7LedgerRows(sqliteDatabase), equals(originalRows));
+      _expectV7MigrationArtifactsUnchanged(sqliteDatabase);
+
+      sqliteDatabase.execute('DROP TABLE reminder_migration_guard');
+      expect(
+        sqliteDatabase.select('''
+          SELECT name FROM sqlite_master
+          WHERE type = 'table' AND name = 'reminder_migration_guard'
+        '''),
+        isEmpty,
+      );
+      final AppDatabase retryDatabase = AppDatabase(
+        NativeDatabase.opened(sqliteDatabase, closeUnderlyingOnClose: false),
+      );
+      addTearDown(retryDatabase.close);
+      final migratedRecords = await retryDatabase
+          .select(retryDatabase.reminderCheckInRecords)
+          .get();
+      expect(migratedRecords, hasLength(7));
+      expect(
+        sqliteDatabase.select('PRAGMA user_version').single['user_version'],
+        10,
+      );
+      expect(
+        sqliteDatabase.select('''
+        SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name = 'reminder_check_in_records_v8'
+      '''),
+        isEmpty,
+      );
+    },
+  );
+}
+
+void _expectV7MigrationArtifactsUnchanged(dynamic sqliteDatabase) {
+  expect(
+    sqliteDatabase.select('PRAGMA user_version').single['user_version'],
+    7,
+  );
+  expect(
+    sqliteDatabase.select('''
+      SELECT name FROM sqlite_master
+      WHERE type = 'table' AND name = 'reminder_check_in_records'
+    '''),
+    hasLength(1),
+  );
+  expect(
+    sqliteDatabase.select('''
+      SELECT name FROM sqlite_master
+      WHERE type = 'table' AND name = 'reminder_check_in_records_v8'
+    '''),
+    isEmpty,
+  );
+  expect(
+    sqliteDatabase.select('''
+      SELECT name FROM sqlite_master
+      WHERE type = 'index'
+        AND name = 'idx_reminder_check_in_records_state'
+    '''),
+    hasLength(1),
+  );
+}
+
+List<List<Object?>> _rawV7LedgerRows(dynamic sqliteDatabase) {
+  final List<List<Object?>> rows = <List<Object?>>[];
+  for (final dynamic row in sqliteDatabase.select('''
+    SELECT local_date_key, window_id, window_minute_of_day,
+           evaluated_at_utc_ms, decision_code, state, attempt_count,
+           last_attempt_at_utc_ms, platform_accepted_at_utc_ms,
+           last_error_code
+    FROM reminder_check_in_records
+    ORDER BY local_date_key, window_id
+  ''')) {
+    rows.add(<Object?>[
+      row['local_date_key'],
+      row['window_id'],
+      row['window_minute_of_day'],
+      row['evaluated_at_utc_ms'],
+      row['decision_code'],
+      row['state'],
+      row['attempt_count'],
+      row['last_attempt_at_utc_ms'],
+      row['platform_accepted_at_utc_ms'],
+      row['last_error_code'],
+    ]);
+  }
+  return rows;
+}
+
+drift.QueryExecutor _versionNineDatabase() => NativeDatabase.memory(
+  setup: (dynamic database) {
+    database.execute('''
+        CREATE TABLE reminder_check_in_records (
+          local_date_key TEXT NOT NULL,
+          window_id TEXT NOT NULL,
+          window_minute_of_day INTEGER NOT NULL,
+          evaluated_at_utc_ms INTEGER NOT NULL,
+          decision_code TEXT,
+          state TEXT NOT NULL,
+          attempt_count INTEGER NOT NULL,
+          last_attempt_at_utc_ms INTEGER,
+          platform_accepted_at_utc_ms INTEGER,
+          last_error_code TEXT,
+          PRIMARY KEY (local_date_key, window_id)
+        )
+      ''');
+    database.execute('''
+        INSERT INTO reminder_check_in_records (
+          local_date_key, window_id, window_minute_of_day,
+          evaluated_at_utc_ms, decision_code, state, attempt_count,
+          last_attempt_at_utc_ms, platform_accepted_at_utc_ms, last_error_code
+        ) VALUES (
+          '2026-12-06', 'morning_overview', 540, 1796557500000,
+          'eligible', 'ready', 0, NULL, NULL, NULL
+        )
+      ''');
+    database.execute('PRAGMA user_version = 9');
+  },
+);
+
+drift.QueryExecutor _versionSevenDatabase({
+  bool invalidAcceptedRecord = false,
+  bool restrictLedgerDrop = false,
+  void Function(dynamic database)? captureDatabase,
+}) {
+  return NativeDatabase.memory(
+    setup: (database) {
+      database.execute('''
+        CREATE TABLE reminder_check_in_records (
+          local_date_key TEXT NOT NULL,
+          window_id TEXT NOT NULL,
+          window_minute_of_day INTEGER NOT NULL,
+          evaluated_at_utc_ms INTEGER NOT NULL,
+          decision_code TEXT,
+          state TEXT NOT NULL,
+          attempt_count INTEGER NOT NULL,
+          last_attempt_at_utc_ms INTEGER,
+          platform_accepted_at_utc_ms INTEGER,
+          last_error_code TEXT,
+          PRIMARY KEY (local_date_key, window_id),
+          CHECK (window_id IN (
+            'morning_overview',
+            'afternoon_progress',
+            'evening_progress',
+            'day_wrap_up'
+          )),
+          CHECK (window_minute_of_day BETWEEN 0 AND 1439),
+          CHECK (state IN (
+            'suppressed',
+            'ready',
+            'submitting',
+            'accepted_by_platform',
+            'failed',
+            'unknown',
+            'expired'
+          )),
+          CHECK (decision_code IS NULL OR decision_code IN (
+            'eligible',
+            'no_pending_tasks',
+            'window_disabled',
+            'already_notified',
+            'quiet_hours'
+          )),
+          CHECK (attempt_count >= 0),
+          CHECK (
+            state <> 'accepted_by_platform'
+            OR platform_accepted_at_utc_ms IS NOT NULL
+          ),
+          CHECK (
+            platform_accepted_at_utc_ms IS NULL
+            OR state = 'accepted_by_platform'
+          ),
+          CHECK (decision_code IS NOT NULL OR state IN ('ready', 'expired')),
+          CHECK (
+            state <> 'suppressed'
+            OR (decision_code IS NOT NULL AND decision_code <> 'eligible')
+          ),
+          CHECK (
+            state NOT IN (
+              'submitting',
+              'accepted_by_platform',
+              'failed',
+              'unknown'
+            )
+            OR decision_code = 'eligible'
+          )
+        )
+      ''');
+      database.execute(
+        'CREATE INDEX idx_reminder_check_in_records_state '
+        'ON reminder_check_in_records(state)',
+      );
+      database.execute('''
+        CREATE TABLE reminder_preferences (
+          id TEXT NOT NULL PRIMARY KEY,
+          reminders_enabled INTEGER NOT NULL DEFAULT 0,
+          quiet_hours_enabled INTEGER NOT NULL DEFAULT 1,
+          quiet_hours_start_minute INTEGER NOT NULL DEFAULT 1380,
+          quiet_hours_end_minute INTEGER NOT NULL DEFAULT 480,
+          updated_at_utc_ms INTEGER NOT NULL,
+          CHECK (id = 'local'),
+          CHECK (quiet_hours_start_minute BETWEEN 0 AND 1439),
+          CHECK (quiet_hours_end_minute BETWEEN 0 AND 1439),
+          CHECK (
+            quiet_hours_enabled = 0
+            OR quiet_hours_start_minute != quiet_hours_end_minute
+          )
+        )
+      ''');
+      database.execute('''
+        CREATE TABLE reminder_window_preferences (
+          window_id TEXT NOT NULL PRIMARY KEY,
+          enabled INTEGER NOT NULL,
+          local_minute_of_day INTEGER NOT NULL,
+          updated_at_utc_ms INTEGER NOT NULL,
+          CHECK (window_id IN (
+            'morning_overview',
+            'afternoon_progress',
+            'evening_progress',
+            'day_wrap_up'
+          )),
+          CHECK (local_minute_of_day BETWEEN 0 AND 1439),
+          UNIQUE (local_minute_of_day)
+        )
+      ''');
+      database.execute('''
+        CREATE TABLE tasks (
+          id TEXT NOT NULL PRIMARY KEY,
+          title TEXT NOT NULL,
+          description TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          priority TEXT NOT NULL DEFAULT 'medium',
+          due_date INTEGER,
+          planned_date INTEGER,
+          goal_id TEXT,
+          deleted_at INTEGER,
+          archived_at INTEGER,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          completed_at INTEGER
+        )
+      ''');
+      database.execute('CREATE INDEX idx_tasks_goal_id ON tasks(goal_id)');
+      database.execute('''
+        INSERT INTO reminder_preferences (
+          id, reminders_enabled, quiet_hours_enabled,
+          quiet_hours_start_minute, quiet_hours_end_minute, updated_at_utc_ms
+        ) VALUES ('local', 1, 1, 1380, 480, 700)
+      ''');
+      const List<(String, int)> reminderWindows = <(String, int)>[
+        ('morning_overview', 555),
+        ('afternoon_progress', 840),
+        ('evening_progress', 1080),
+        ('day_wrap_up', 1320),
+      ];
+      for (final (String windowId, int minute) in reminderWindows) {
+        database.execute(
+          '''
+          INSERT INTO reminder_window_preferences (
+            window_id, enabled, local_minute_of_day, updated_at_utc_ms
+          ) VALUES (?, 1, ?, 701)
+        ''',
+          <Object?>[windowId, minute],
+        );
+      }
+      database.execute('''
+        INSERT INTO tasks (
+          id, title, status, priority, created_at, updated_at
+        ) VALUES ('legacy-v7-task', 'Unchanged legacy task', 'pending', 'high', 10, 20)
+      ''');
+      final List<List<Object?>> records = <List<Object?>>[
+        <Object?>[
+          '2026-10-25',
+          'morning_overview',
+          540,
+          100,
+          'no_pending_tasks',
+          'suppressed',
+          0,
+          null,
+          null,
+          null,
+        ],
+        <Object?>[
+          '2026-10-25',
+          'afternoon_progress',
+          840,
+          150,
+          'eligible',
+          'ready',
+          0,
+          null,
+          null,
+          null,
+        ],
+        <Object?>[
+          '2026-10-25',
+          'evening_progress',
+          1080,
+          200,
+          'eligible',
+          'submitting',
+          1,
+          200,
+          null,
+          null,
+        ],
+        <Object?>[
+          '2026-10-25',
+          'day_wrap_up',
+          1320,
+          300,
+          'eligible',
+          'accepted_by_platform',
+          1,
+          300,
+          301,
+          null,
+        ],
+        <Object?>[
+          '2026-10-26',
+          'morning_overview',
+          540,
+          400,
+          'eligible',
+          'failed',
+          1,
+          400,
+          null,
+          'platform_error',
+        ],
+        <Object?>[
+          '2026-10-26',
+          'afternoon_progress',
+          840,
+          500,
+          'eligible',
+          'unknown',
+          1,
+          500,
+          null,
+          'outcome_unknown',
+        ],
+        <Object?>[
+          '2026-10-26',
+          'evening_progress',
+          1080,
+          600,
+          'eligible',
+          'expired',
+          0,
+          null,
+          null,
+          null,
+        ],
+      ];
+      if (invalidAcceptedRecord) {
+        records[3][6] = 0;
+        records[3][7] = null;
+      }
+      for (final List<Object?> record in records) {
+        database.execute('''
+          INSERT INTO reminder_check_in_records (
+            local_date_key, window_id, window_minute_of_day,
+            evaluated_at_utc_ms, decision_code, state, attempt_count,
+            last_attempt_at_utc_ms, platform_accepted_at_utc_ms,
+            last_error_code
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''', record);
+      }
+      if (restrictLedgerDrop) {
+        database.execute('PRAGMA foreign_keys = ON');
+        database.execute('''
+          CREATE TABLE reminder_migration_guard (
+            local_date_key TEXT NOT NULL,
+            window_id TEXT NOT NULL,
+            FOREIGN KEY (local_date_key, window_id)
+              REFERENCES reminder_check_in_records(local_date_key, window_id)
+          )
+        ''');
+        database.execute('''
+          INSERT INTO reminder_migration_guard (local_date_key, window_id)
+          VALUES ('2026-10-25', 'day_wrap_up')
+        ''');
+      }
+      database.execute('PRAGMA user_version = 7');
+      captureDatabase?.call(database);
+    },
+  );
+}
+
+drift.QueryExecutor _versionSixDatabase() {
+  return NativeDatabase.memory(
+    setup: (database) {
+      database.execute('''
+        CREATE TABLE goals (
+          id TEXT NOT NULL PRIMARY KEY,
+          title TEXT NOT NULL,
+          description TEXT,
+          target_date INTEGER,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          completed_at INTEGER,
+          archived_at INTEGER
+        )
+      ''');
+      database.execute('''
+        CREATE TABLE goal_history_events (
+          id TEXT NOT NULL PRIMARY KEY,
+          goal_id TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          occurred_at INTEGER NOT NULL,
+          previous_status TEXT,
+          new_status TEXT
+        )
+      ''');
+      database.execute(
+        'CREATE INDEX idx_goal_history_events_goal_id ON goal_history_events(goal_id)',
+      );
+      database.execute(
+        'CREATE INDEX idx_goal_history_events_occurred_at ON goal_history_events(occurred_at)',
+      );
+      database.execute('''
+        CREATE TABLE tasks (
+          id TEXT NOT NULL PRIMARY KEY,
+          title TEXT NOT NULL,
+          description TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          priority TEXT NOT NULL DEFAULT 'medium',
+          due_date INTEGER,
+          planned_date INTEGER,
+          goal_id TEXT,
+          deleted_at INTEGER,
+          archived_at INTEGER,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          completed_at INTEGER
+        )
+      ''');
+      database.execute('CREATE INDEX idx_tasks_goal_id ON tasks(goal_id)');
+      database.execute('''
+        CREATE TABLE task_history_events (
+          id TEXT NOT NULL PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          occurred_at INTEGER NOT NULL,
+          previous_planned_date INTEGER,
+          new_planned_date INTEGER,
+          previous_due_date INTEGER,
+          new_due_date INTEGER,
+          previous_status TEXT,
+          new_status TEXT,
+          previous_goal_id TEXT,
+          new_goal_id TEXT
+        )
+      ''');
+      database.execute(
+        'CREATE INDEX idx_task_history_events_task_id ON task_history_events(task_id)',
+      );
+      database.execute(
+        'CREATE INDEX idx_task_history_events_occurred_at ON task_history_events(occurred_at)',
+      );
+      database.execute(
+        '''
+        INSERT INTO goals (id, title, created_at, updated_at)
+        VALUES (?, ?, ?, ?)
+        ''',
+        <Object?>[
+          'preserved-goal-v6',
+          'Existing Goal',
+          _dateSeconds(DateTime(2026, 10, 20, 9)),
+          _dateSeconds(DateTime(2026, 10, 20, 9)),
+        ],
+      );
+      database.execute(
+        '''
+        INSERT INTO goal_history_events (
+          id, goal_id, event_type, occurred_at, new_status
+        ) VALUES (?, ?, ?, ?, ?)
+        ''',
+        <Object?>[
+          'preserved-goal-event-v6',
+          'preserved-goal-v6',
+          'created',
+          _dateSeconds(DateTime(2026, 10, 20, 9)),
+          'active',
+        ],
+      );
+      database.execute(
+        '''
+        INSERT INTO tasks (
+          id, title, status, priority, due_date, planned_date, goal_id,
+          created_at, updated_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''',
+        <Object?>[
+          'preserved-v6',
+          'Existing completed task',
+          'completed',
+          'high',
+          _dateSeconds(DateTime(2026, 10, 30)),
+          _dateSeconds(DateTime(2026, 10, 25)),
+          'preserved-goal-v6',
+          _dateSeconds(DateTime(2026, 10, 20, 9)),
+          _dateSeconds(DateTime(2026, 10, 24, 18)),
+          _dateSeconds(DateTime(2026, 10, 24, 18)),
+        ],
+      );
+      database.execute(
+        '''
+        INSERT INTO task_history_events (
+          id, task_id, event_type, occurred_at, previous_status, new_status
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        ''',
+        <Object?>[
+          'preserved-completion-v6',
+          'preserved-v6',
+          'completed',
+          _dateSeconds(DateTime(2026, 10, 24, 18)),
+          'pending',
+          'completed',
+        ],
+      );
+      database.execute('PRAGMA user_version = 6');
+    },
+  );
 }
 
 drift.QueryExecutor _versionFiveDatabase() {
@@ -866,6 +1855,7 @@ Future<void> _expectHistoryIndexes(AppDatabase database) async {
   expect(indexes, contains('idx_tasks_goal_id'));
   expect(indexes, contains('idx_goal_history_events_goal_id'));
   expect(indexes, contains('idx_goal_history_events_occurred_at'));
+  expect(indexes, contains('idx_reminder_check_in_records_state'));
 }
 
 int _dateSeconds(DateTime date) => date.millisecondsSinceEpoch ~/ 1000;

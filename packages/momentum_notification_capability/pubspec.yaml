@@ -1,0 +1,19 @@
+name: momentum_notification_capability
+description: Android runtime notification permission capability for Momentum.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.3.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.rahulyadav.momentum_notification_capability
+        pluginClass: ReminderNotificationCapabilityPlugin
