@@ -6,6 +6,9 @@ import 'package:momentum/app/router.dart';
 import 'package:momentum/app/routes.dart';
 import 'package:momentum/features/goals/data/goal_providers.dart';
 import 'package:momentum/features/goals/domain/goal.dart';
+import 'package:momentum/features/progress/data/progress_providers.dart';
+import 'package:momentum/features/progress/domain/progress_analytics.dart';
+import 'package:momentum/features/progress/domain/progress_period.dart';
 import 'package:momentum/features/tasks/data/task_providers.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
 
@@ -23,6 +26,22 @@ void main() {
         overrides: [
           taskListProvider.overrideWith((Ref ref) => Stream.value(<Task>[])),
           goalListProvider.overrideWith((Ref ref) => Stream.value(<Goal>[])),
+          progressAnalyticsDataProvider.overrideWith((Ref ref) {
+            final ProgressPeriod period = ref.watch(progressPeriodProvider);
+            return AsyncData<ProgressAnalyticsData>(
+              ProgressAnalyticsData.fromEvents(
+                dateRange: ProgressDateRange.forPeriod(
+                  period: period,
+                  now: DateTime(2026, 10, 26),
+                ),
+                completionEvents: const [],
+                pendingTaskCount: 0,
+                currentStreak: 0,
+                recentActivity: const [],
+                activeGoals: const [],
+              ),
+            );
+          }),
         ],
       ),
     );
@@ -93,7 +112,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.widgetWithText(AppBar, 'Progress'), findsOneWidget);
-      expect(find.text('No progress to show yet'), findsOneWidget);
+      expect(
+        find.text('No task completions in this period yet.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('keeps the state of every visited tab', (
