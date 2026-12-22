@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart' show SqliteException;
 import 'package:momentum/core/database/app_database.dart' as db;
 import 'package:momentum/core/database/tables/goals.dart' as goals;
 import 'package:momentum/core/database/tables/task_history_events.dart' as hist;
@@ -23,41 +24,45 @@ class DriftTaskRepository implements TaskRepository {
     final DateTime now = DateTime.now();
     final String id = _uuid.v4();
 
-    await _database.transaction(() async {
-      if (draft.goalId != null) {
-        await _validateAssignableGoal(draft.goalId!);
-      }
-      await _database
-          .into(_database.tasks)
-          .insert(
-            db.TasksCompanion.insert(
-              id: id,
-              title: title,
-              description: _valueOrNull(draft.description?.trim()),
-              status: const Value(tables.TaskStatus.pending),
-              priority: Value(draft.priority),
-              dueDate: Value(draft.dueDate),
-              plannedDate: Value(draft.plannedDate),
-              goalId: Value(draft.goalId),
-              createdAt: now,
-              updatedAt: now,
-            ),
-          );
-      await _database
-          .into(_database.taskHistoryEvents)
-          .insert(
-            db.TaskHistoryEventsCompanion.insert(
-              id: _uuid.v4(),
-              taskId: id,
-              eventType: hist.TaskHistoryEventType.created,
-              occurredAt: now,
-              newPlannedDate: Value(draft.plannedDate),
-              newDueDate: Value(draft.dueDate),
-              newStatus: const Value('pending'),
-              newGoalId: Value(draft.goalId),
-            ),
-          );
-    });
+    try {
+      await _database.transaction(() async {
+        if (draft.goalId != null) {
+          await _validateAssignableGoal(draft.goalId!);
+        }
+        await _database
+            .into(_database.tasks)
+            .insert(
+              db.TasksCompanion.insert(
+                id: id,
+                title: title,
+                description: _valueOrNull(draft.description?.trim()),
+                status: const Value(tables.TaskStatus.pending),
+                priority: Value(draft.priority),
+                dueDate: Value(draft.dueDate),
+                plannedDate: Value(draft.plannedDate),
+                goalId: Value(draft.goalId),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await _database
+            .into(_database.taskHistoryEvents)
+            .insert(
+              db.TaskHistoryEventsCompanion.insert(
+                id: _uuid.v4(),
+                taskId: id,
+                eventType: hist.TaskHistoryEventType.created,
+                occurredAt: now,
+                newPlannedDate: Value(draft.plannedDate),
+                newDueDate: Value(draft.dueDate),
+                newStatus: const Value('pending'),
+                newGoalId: Value(draft.goalId),
+              ),
+            );
+      });
+    } on SqliteException {
+      throw const TaskPersistenceException();
+    }
 
     return Task(
       id: id,

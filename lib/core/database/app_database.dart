@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'tables/goal_history_events.dart';
 import 'tables/goals.dart';
 import 'tables/reminder_check_in_records.dart';
+import 'tables/reminder_execution_events.dart';
 import 'tables/reminder_preferences.dart';
 import 'tables/reminder_window_preferences.dart';
 import 'tables/reminder_work_attempts.dart';
@@ -31,6 +32,7 @@ part 'app_database.g.dart';
     ReminderWindowPreferences,
     ReminderCheckInRecords,
     ReminderWorkAttempts,
+    ReminderExecutionEvents,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -47,6 +49,7 @@ class AppDatabase extends _$AppDatabase {
               native: DriftNativeOptions(
                 shareAcrossIsolates: false,
                 setup: (database) {
+                  database.execute('PRAGMA journal_mode = WAL');
                   database.execute('PRAGMA busy_timeout = 5000');
                 },
               ),
@@ -54,7 +57,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -158,6 +161,60 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(
           reminderCheckInRecords,
           reminderCheckInRecords.opportunityExpiryUtcMs,
+        );
+      }
+      if (from < 11) {
+        await m.createTable(reminderExecutionEvents);
+      }
+      if (from >= 9 && from < 12) {
+        await _addColumnIfMissing(
+          m,
+          tableName: 'reminder_work_attempts',
+          columnName: 'catch_up_until_utc_ms',
+          addColumn: () => m.addColumn(
+            reminderWorkAttempts,
+            reminderWorkAttempts.catchUpUntilUtcMs,
+          ),
+        );
+        await _addColumnIfMissing(
+          m,
+          tableName: 'reminder_work_attempts',
+          columnName: 'opportunity_state',
+          addColumn: () => m.addColumn(
+            reminderWorkAttempts,
+            reminderWorkAttempts.opportunityState,
+          ),
+        );
+        await _addColumnIfMissing(
+          m,
+          tableName: 'reminder_work_attempts',
+          columnName: 'coalesced_into_window_id',
+          addColumn: () => m.addColumn(
+            reminderWorkAttempts,
+            reminderWorkAttempts.coalescedIntoWindowId,
+          ),
+        );
+      }
+      if (from >= 7 && from < 12) {
+        await _addColumnIfMissing(
+          m,
+          tableName: 'reminder_check_in_records',
+          columnName: 'catch_up_until_utc_ms',
+          addColumn: () => m.addColumn(
+            reminderCheckInRecords,
+            reminderCheckInRecords.catchUpUntilUtcMs,
+          ),
+        );
+      }
+      if (from >= 11 && from < 13) {
+        await _addColumnIfMissing(
+          m,
+          tableName: 'reminder_execution_events',
+          columnName: 'catch_up_until_utc_ms',
+          addColumn: () => m.addColumn(
+            reminderExecutionEvents,
+            reminderExecutionEvents.catchUpUntilUtcMs,
+          ),
         );
       }
     },
@@ -287,6 +344,21 @@ class AppDatabase extends _$AppDatabase {
         'ON reminder_check_in_records(state)',
       );
     });
+  }
+
+  Future<void> _addColumnIfMissing(
+    Migrator migrator, {
+    required String tableName,
+    required String columnName,
+    required Future<void> Function() addColumn,
+  }) async {
+    final List<QueryRow> columns = await migrator.database
+        .customSelect('PRAGMA table_info("$tableName")')
+        .get();
+    if (columns.any((QueryRow row) => row.read<String>('name') == columnName)) {
+      return;
+    }
+    await addColumn();
   }
 
   Future<void> _seedReminderDefaults() async {

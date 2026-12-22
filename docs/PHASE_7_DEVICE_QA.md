@@ -1,5 +1,47 @@
 # Phase 7 Physical Android Device QA
 
+## 2026-12-19 handover update
+
+This adds the latest OnePlus CPH2613 reminder evidence and the installed
+execution-observability build state. It does not replace earlier forensic
+records; confirmed evidence and hypotheses remain separately identified.
+
+Device: OnePlus CPH2613, Android 16/API 36, timezone `Asia/Kolkata`,
+package `com.rahulyadav.momentum`.
+
+### December 19 natural-window evidence
+
+| Window | Confirmed result | Evidence boundary |
+|---|---|---|
+| 09:00 `morning_overview` | No notification received. | A target was prepared December 18. No matching WorkSpec remained in the inspected WorkManager database. No durable attempt or eligibility record existed. Android recorded an Oplus system-process kill around 09:00:24. Settings were updated at 10:57, so 09:00 reminder state is unknown. Root cause is unknown. |
+| 14:00 `afternoon_progress` | No notification received. | WorkSpec was enqueued at 10:57:30.209 with calculated due time 13:59:59.209. WorkManager SUCCESS had one run attempt, but no durable reservation or eligibility-ledger record existed. Strong hypothesis: start occurred after 14:15 expiry and before reservation. Worker start is unavailable; root cause unconfirmed. |
+| 18:00 `evening_progress` | User received notification. | Displayed task count was two and matched task records. Eligibility 18:02:03.364, attempt claim 18:02:04.106, platform acceptance 18:02:04.217, WorkManager success. Screenshot evidence supplied. |
+| 22:00 `day_wrap_up` | User received notification. | User-confirmed title: `A quick Momentum check-in`. User-confirmed body: `You have 2 tasks left. Review them and plan tomorrow`. Wording is confirmed appropriate for end of day. |
+
+Do not attribute the 22:00 notification to the newly instrumented build unless
+installed build identity and execution evidence establish it. The user later
+confirmed installing the latest debug build containing execution observability;
+this confirms installation, not natural delivery validation.
+
+### Required inspection for the next natural window
+
+For each future opportunity, use local date and window to retrieve:
+
+- opportunity diagnostic events;
+- WorkManager WorkSpec state and run-attempt count;
+- actual worker-start timestamp;
+- dependency initialization;
+- eligibility and explicit reason;
+- attempt reservation result;
+- content provider/category;
+- platform submission and acceptance;
+- final worker result and elapsed duration.
+
+Classify the result as scheduled-but-not-executed, worker-started-but-expired,
+legitimate skip, reservation failure, submission failure, platform accepted,
+or work never scheduled. Never trigger an artificial job or alter settings to
+manufacture evidence.
+
 This checklist is the physical-device QA authority for Phase 7. **Automated Phase 7.6 regression evidence is recorded at the end of this document. No physical-device result is claimed unless explicitly recorded there.** Notification delivery is implemented; device-specific cases still require execution on an actual Android device.
 
 ## Record for every run
@@ -17,17 +59,17 @@ This checklist is the physical-device QA authority for Phase 7. **Automated Phas
 | M1 — Clean install/defaults | Install the debug build on a clean app data set. Open Momentum and Settings without opting in. | App starts; global reminders are off; notification permission is not prompted on startup. Database defaults are quiet hours on (23:00–08:00) and four enabled windows at 09:00, 14:00, 18:00, and 22:00. |
 | M2 — Explicit permission grant | On Android 13+, enable Daily reminders and confirm the in-app prompt, then grant notification permission. On older Android, complete the same opt-in flow without a runtime permission prompt. | Global opt-in is saved only after notification capability is usable. Status reflects permission/app/channel. No notification is guaranteed merely because permission was granted. |
 | M3 — Permission denial | Clear app data or revoke permission, try enabling reminders, and deny the Android prompt. | Reminders remain off; the app explains that notifications are unavailable and offers system settings where applicable. No crash, silent enablement, or notification. |
-| M4 — App/channel settings | With reminders opted in, disable app notifications and then the `Momentum check-ins` channel in Android settings. Return to Momentum/resume it; repeat after re-enabling. | Capability status refreshes on resume. While blocked, no delivery is attempted. Re-enabling permits future eligible opportunities; it must not cause an expired catch-up. |
-| M5 — Global off/on | With future WorkManager work present, turn Daily reminders off, wait through an opportunity, then opt in again. | Off cancels relevant pending work and creates no ledger claim while globally disabled. Re-enabling reconciles future work; it does not replay a missed window. |
-| M6 — Eligible vs ineligible tasks | After 7.5.4, create one pending task planned for today, then repeat with no eligible task, a completed task, an archived task, and a soft-deleted task. Keep task details private/generic. | Only a pending, non-archived, non-deleted task planned for today can make a check-in eligible. Completed/archived/deleted tasks never trigger it. No task or Goal is changed automatically. Before delivery exists, assert the decision/ledger outcome only and expect no notification. |
+| M4 — App/channel settings | With reminders opted in, disable app notifications and then the `Momentum check-ins` channel in Android settings. Return to Momentum/resume it; repeat after re-enabling. | Capability status refreshes on resume. While blocked, no delivery is attempted. Re-enabling permits future eligible opportunities and only catch-up still within the approved horizon. |
+| M5 — Global off/on | With future WorkManager work present, turn Daily reminders off, wait through an opportunity, then opt in again. | Off cancels relevant pending work and creates no ledger claim while globally disabled. Re-enabling reconciles future work and may process only same-day opportunities still inside the approved catch-up horizon. |
+| M6 — Eligible vs ineligible tasks | Create pending tasks planned today, planned in the past, planned in the future, and without a planned date; then repeat with completed, archived, and soft-deleted tasks. Keep task details private/generic. | A pending, non-archived, non-deleted task qualifies if unplanned or planned for today/earlier. Future-planned, completed, archived, and deleted tasks do not qualify. No task or Goal is changed automatically. |
 | M7 — Delivery privacy and usefulness | After 7.5.4, with permission and channel enabled, allow an eligible window to run. Inspect lock-screen and notification shade content. | At most one generic check-in is accepted for the local date/window. Notification title/body/channel reveal no task title, Goal name, or other private task detail. Platform acceptance is not evidence that the user saw it. |
-| M8 — Grace and missed window | Allow a scheduled opportunity to run within its 15-minute grace interval. Separately let another opportunity expire before the app/worker can evaluate it. | In-window work may evaluate only while `start <= now < expiry`. Expired work is skipped; there is no catch-up. Do not require WorkManager to fire at an exact minute. |
+| M8 — Grace and missed window | Allow a scheduled opportunity to run within its 15-minute original interval. Separately delay a worker past original expiry while keeping it within the approved horizon. | Original start/expiry remain immutable and half-open. Late work may catch up for at most six hours from original start, within the same local date and before quiet-hours start. Revalidate tasks/preferences before delivery; coalesce multiple missed windows. Outside the effective deadline, skip. WorkManager is not exact-minute. |
 | M9 — Duplicate/foreground-background overlap | Arrange for foreground resume/evaluation while the matching WorkManager job is eligible; repeat app resume/start events around the same window. | Foreground and worker share the same date/window ledger key. At most one decision is claimed and no duplicate delivery is accepted. A test that cannot reliably force real overlap is blocked for device QA, not counted as passed. |
 | M10 — Process termination | Schedule a future opportunity, background the app, then terminate its process without force-stopping the package. Wait through a valid opportunity. Reopen and inspect results. | WorkManager may run independently of the UI process and should reconcile future work. No duplicate decision/delivery after reopen. Record OEM battery restrictions or delayed execution. |
-| M11 — Force-stop distinction | Force-stop the app through Android settings, wait through a window, then explicitly launch it again. | Do not assume WorkManager can run while the package is force-stopped. No expired catch-up on relaunch; startup/resume reconciliation handles only still-valid/future opportunities. Record device-specific behavior. |
+| M11 — Force-stop distinction | Force-stop the app through Android settings, wait through a window, then explicitly launch it again. | Do not assume WorkManager can run while the package is force-stopped. On relaunch, process only opportunities still inside the approved same-day catch-up horizon; preserve preferences and do not send a burst. Record device-specific behavior. |
 | M12 — Reboot and upgrade | Schedule future work, reboot the device; separately install an upgrade over an existing installation with pending work and database rows. | WorkManager should restore eligible pending work after reboot/update, subject to Android/OEM scheduling. No duplicate work or data loss. Confirm reminders, task/Goal/history data, preferences, and ledger survive. |
 | M13 — Quiet hours | Using a supported test setup, make an otherwise eligible opportunity fall inside quiet hours and another outside them. | The inside opportunity is suppressed, not delivered; the outside opportunity may qualify. Respect local time and the configured quiet-hours interval. Current Settings UI does not expose quiet-hour editing; use a controlled test fixture until such UI exists. |
-| M14 — Timezone/date change | Schedule a future opportunity, change the device timezone/date, then resume/reconcile. Include a date-line change if available. | The current IANA timezone is resolved again. A stale input cannot claim an unrelated local date/window; valid future opportunities are reconciled for the new local date. No expired catch-up or duplicate local-date/window decision. |
+| M14 — Timezone/date change | Schedule a future opportunity, change the device timezone/date, then resume/reconcile. Include a date-line change if available. | The current IANA timezone is resolved again. A stale input cannot claim an unrelated local date/window; valid opportunities are reconciled for the new local date. Catch-up must remain on the original local date; no duplicate local-date/window decision. |
 | M15 — Disable one window | Disable one window through a supported test fixture/repository state, leave another enabled, and let both times pass. | Disabled window is not scheduled for background work; if evaluated by the decision pass it is recorded as suppressed. Other enabled windows remain eligible. The current Settings UI has no per-window toggle, so this is not a user-facing UI test yet. |
 
 ## Additional investigations
@@ -36,7 +78,7 @@ This checklist is the physical-device QA authority for Phase 7. **Automated Phas
 |---|---|---|
 | A1 — DST spring gap | Use an emulator/device with a controllable clock/timezone to test a configured wall time that does not exist during spring-forward. | Resolver follows the unit-tested policy: first valid instant after the gap. If Android cannot reliably simulate this, rely on `iana_timezone_resolver_test.dart` and record device QA as not practical. |
 | A2 — DST repeated time | Test a wall time that occurs twice during fall-back. | Only the first occurrence is used, matching the unit test; no second notification/ledger decision. |
-| A3 — Retry/restart | Cause a known-safe worker failure in a controlled debug/test build, restart the process between attempts, and observe durable attempt state. | No more than three total executions for the original opportunity; original UTC expiry is unchanged; no retry at or after expiry. Do not inject ambiguous persistence outcomes on a user-data device. |
+| A3 — Retry/restart | Cause a known-safe worker failure in a controlled debug/test build, restart the process between attempts, and observe durable attempt state. | No more than three total executions; original UTC expiry is unchanged; known-safe retries stay inside the approved catch-up deadline. An ambiguous platform submission is not retried. Do not inject ambiguous persistence outcomes on a user-data device. |
 | A4 — Battery/OEM behavior | Repeat eligible windows under battery saver, doze, and vendor background restrictions. | WorkManager remains best-effort and may be delayed or deferred. Record variance; do not add exact alarms or battery-exemption requests to make the test pass. |
 | A5 — App update/database migration | Upgrade a populated pre-v10 test database to the current build. | Forward migration succeeds and preserves Tasks, Goals, task/Goal history, preferences, and existing reminder ledger. Verify on a disposable test install/database. |
 
@@ -111,11 +153,11 @@ Record each result in the release QA record with evidence; do not edit this chec
 
 ### Remaining mandatory device work
 
-M1 clean-install/default values; M3 denial UX; M4 app/channel disable and permission revocation; M5 no-catch-up after expiry; M6/M7 eligible-task notification delivery and privacy; M8 grace expiry; M9 overlap; M10 process termination; M11 force-stop; M12 reboot and data-integrity assertions; M13 quiet hours; M14 timezone change; M15 individual-window suppression; and A1-A5 remain unverified or blocked as marked above.
+M1 clean-install/default values; M3 denial UX; M4 app/channel disable and permission revocation; M5 catch-up bounds after re-enable; M6/M7 eligible-task notification delivery and privacy; M8 original-expiry/catch-up boundaries; M9 overlap; M10 process termination; M11 force-stop; M12 reboot and data-integrity assertions; M13 quiet hours; M14 timezone change; M15 individual-window suppression; and A1-A5 remain unverified or blocked as marked above.
 
 ### Known reliability limitation
 
-Retain the Phase 7.5.3 known risk: a WorkManager worker may outlive the 12-minute reservation lease if process/worker shutdown is delayed and system-clock behavior differs from assumptions. Lease expiry permits recovery within the immutable opportunity expiry; overlap risk is not certified away by this verification.
+Retain the Phase 7.5.3 known risk: a WorkManager worker may outlive the 12-minute reservation lease if process/worker shutdown is delayed and system-clock behavior differs from assumptions. Lease expiry permits recovery only within the persisted effective deadline. Atomic coalescing and submission-state checks reduce overlap risk but do not certify Android delivery or visibility.
 
 ### Forensic follow-up — missed 2026-12-12 windows
 
@@ -149,7 +191,7 @@ Retain the Phase 7.5.3 known risk: a WorkManager worker may outlive the 12-minut
 
 - A subsequent debug-only WorkManager notification smoke test was reported **PASS** on the physical OnePlus. This follow-up occurred after the earlier blocked attempt above; the blocked attempt remains part of the history and is not being reclassified as a pass.
 - The diagnostic uses WorkManager's headless Flutter dispatcher and the isolated background dependency initializer. It checks notification capability, then submits a generic notification through the same notification service/plugin and `momentum_check_ins` channel used by the real delivery service.
-- The diagnostic does not run the real reminder scheduler, eligibility/quiet-hours decision, persisted ready-ledger path, or atomic reminder delivery claim. Its success proves headless notification submission only; the complete natural reminder path remains unverified.
+- The diagnostic does not run the real reminder scheduler, eligibility/quiet-hours decision, persisted ready-ledger path, or atomic reminder delivery claim. Its success proves headless notification submission only; the separate natural reminder result is recorded below.
 - The available report does not include a verified run timestamp or preserved logcat/ledger artifacts. Do not infer the natural 14:00 delivery passed from this smoke-test result.
 
 ### Current audit — 2026-12-13
@@ -179,13 +221,32 @@ Retain the Phase 7.5.3 known risk: a WorkManager worker may outlive the 12-minut
 
 #### Natural delivery and timing
 
-- WorkManager dispatch within the 15-minute opportunity is **NOT ESTABLISHED**. WorkManager is deferrable; the grace period is an eligibility bound, not a dispatch guarantee.
-- The natural `afternoon_progress` reminder for 14:00 Asia/Kolkata on 2026-12-13 has **NOT BEEN TESTED**. No eligible task/setup or natural delivery result is claimed here.
-- The successful diagnostic smoke test and emulator registration test do not count as natural reminder acceptance. Phase 7 physical acceptance and release review remain incomplete.
+- A single natural `afternoon_progress` delivery was subsequently reported and corroborated by the app and WorkManager databases. WorkManager remains deferrable; this run does not establish a dispatch-time guarantee or broader reliability.
+- The diagnostic smoke test and emulator registration test remain separate from this natural delivery result.
+
+### Successful natural reminder delivery — 2026-12-13
+
+- Device: OnePlus CPH2613, Android 16/API 36, serial `54fa99e3`, timezone `Asia/Kolkata`. Opportunity: local date `2026-12-13`, window `afternoon_progress`, scheduled for 14:00 with original expiry at 14:15 IST.
+- **Direct database evidence:** The WorkManager `WorkSpec` for `momentum.reminder.2026-12-13.afternoon_progress` is `SUCCEEDED` with `run_attempt_count=1`. The app ledger persisted decision `eligible` at **14:00:38.346 IST**, delivery claim at **14:00:39.190 IST**, and `accepted_by_platform` at **14:00:39.338 IST**. The durable work-attempt record shows one attempt, finished at **14:00:40.049 IST**, with no in-progress lease. These timestamps fall within the original 14:15 expiry.
+- **User observation:** The user independently confirmed seeing the real Momentum reminder on the OnePlus at approximately 14:00. This is the evidence of visible notification; the app's platform-acceptance ledger entry alone is not treated as proof of visibility.
+- **Unavailable evidence:** By the time logcat was captured, the ring buffer began around 15:05 IST, so the 13:45–14:20 interval—including 13:59–14:02—had been overwritten. No matching NotificationManager history record survived in the inspected system state. Consequently, the exact dispatcher/headless-engine timestamps and a surviving OS notification record could not be correlated.
+- **Result:** This establishes one successful natural reminder delivery, not a reliability guarantee or Phase 7 release approval. Repeated natural-delivery testing across relevant device power and scheduling states remains outstanding.
+
+### Successful natural `day_wrap_up` delivery — 2026-12-13
+
+- Device: OnePlus CPH2613, Android 16/API 36, serial `54fa99e3`, timezone `Asia/Kolkata`. Opportunity: local date `2026-12-13`, window `day_wrap_up`, scheduled for 22:00 with original expiry at **22:15 IST**.
+- **WorkManager and app database evidence:** WorkSpec `bccb132d-d8da-4787-a673-553502639340`, unique name `momentum.reminder.2026-12-13.day_wrap_up`, finished `SUCCEEDED` with `run_attempt_count=1`. The ledger persisted `eligible` at **22:00:11.520 IST**, delivery claim at **22:00:12.284**, and `accepted_by_platform` at **22:00:12.433**. Its single durable attempt finished at **22:00:13.079**. All delivery events occurred before the original expiry.
+- **WorkManager recovery:** Android started `SystemJobService` at **22:00:07.211**; WorkManager logged `onStartJob` at **22:00:07.599**. At **22:00:07.737**, `ForceStopRunnable` logged “Application was force-stopped, rescheduling.” The initial processor attempt was stopped/rescheduled; `BackgroundWorker` subsequently started at **22:00:08.150** and returned `SUCCESS` at **22:00:13.194**. The execution logs identify Android JobScheduler ID **9**. The force-stop message does not establish who or when caused the earlier force-stop state.
+- **NotificationManager evidence:** Android recorded notification ID **81044855** on channel `momentum_check_ins` (importance 3). The post time was **22:00:12.408**; `notification_enqueue` was logged at **22:00:12.432** and `notification_alert` at **22:00:12.455**. System visibility events were recorded at **22:01:01.694** and **22:12:29.869**; it was no longer visible at **22:01:07.015**. Android logged `notification_clicked` at **22:12:33.309** and cancellation at **22:12:33.338**. A later read-only NotificationManager dump showed the canceled record in its archive, not among active notifications.
+- **Structured Dart trace unavailable:** No `momentum.reminders.trace`, `momentum.reminders.background`, or `momentum.reminders.delivery` records were found. None of these source-defined events was captured: `dispatcher_entry`, `worker_entry`, `worker_dependencies_start`, `worker_dependencies_ready`, `work_attempt_reservation_start`, `work_attempt_reservation_result`, `worker_coordinator_evaluation_start`, `worker_coordinator_evaluation_result`, `delivery_service_entry`, `delivery_service_result`, `notification_capability_bridge_invoke`, `notification_capability_bridge_return`, `platform_notification_api_invoke`, or `platform_notification_api_return`. WorkManager logs and app database records corroborate worker execution, evaluation, and delivery, but the per-step Dart trace timeline cannot be reconstructed.
+- **Raw evidence:** Unfiltered logcat: `C:\Users\LENOVO\AppData\Local\Temp\momentum_day_wrap_logcat_20261213_215830.txt`; SHA-256 `d1c7268b0490c987eba9a1912ba5051c8631ef592c2589f8b6539f2c7e2216d7`. Capture ran from **21:58:30.316** to **22:23:26.965 IST**. Its initial all-buffer output begins at **21:34:25.860**, covering the requested pre-window interval. The filtered 21:55–22:20 extract is `C:\Users\LENOVO\AppData\Local\Temp\momentum_day_wrap_20261213_2155-2220_filtered.txt`.
+- **Visibility evidence boundary:** Android recorded visibility and a subsequent click. No separate verbal user confirmation of visibility was recorded in this report; the system events are reported as device evidence, not as a user statement.
+- No production source code or database schema was changed for this capture.
+- **Result and architecture:** This is a successful natural WorkManager reminder execution with Android notification creation, visibility, and click evidence, completed within the original 15-minute opportunity. It does not establish broad scheduling reliability. Retain WorkManager as the current primary scheduler; AlarmManager migration remains deferred, and repeated natural-delivery reliability testing remains outstanding.
 
 ### Headless notification capability registration fix — 2026-12-12
 
-- The 22:00 `day_wrap_up` WorkManager run persisted an eligible `ready` decision and one durable work-attempt reservation, then returned `FAILURE`. The delivery ledger remained at attempt count 0, so the notification platform API was not reached. The user observed no notification.
+- The earlier 2026-12-12 22:00 `day_wrap_up` WorkManager run persisted an eligible `ready` decision and one durable work-attempt reservation, then returned `FAILURE`. The delivery ledger remained at attempt count 0, so the notification platform API was not reached. The user observed no notification. This is distinct from the successful 2026-12-13 natural delivery documented above.
 - Historical finding before the fix: source review confirmed the capability method channel had been attached only in `MainActivity.configureFlutterEngine`. `workmanager_android` 0.10.9 creates its worker engine with `FlutterEngine(applicationContext)`, which automatically registers generated Flutter plugins; it does not create a `MainActivity`. The bridge was subsequently moved into a `FlutterPlugin` and registered through Flutter's generated plugin registrant, as recorded below.
 - Moved the capability handler into a local Android Flutter plugin. Flutter's generated registrant now includes it, so normal and WorkManager-created engines attach the same handler. Runtime permission status remains separate from the existing notification-plugin checks for app notification availability and channel importance.
 - Delivery claiming, expiry validation, result-unknown handling, retry policy, and generic notification content were not changed.
@@ -202,3 +263,57 @@ Retain the Phase 7.5.3 known risk: a WorkManager worker may outlive the 12-minut
 - After the sequence, `firstInstallTime` changed from the prior 2026-10-21 installation to 2026-12-12 23:36:11, and the observed app UID changed from 10346 to 10389. Android now reports `POST_NOTIFICATIONS` denied, `POST_NOTIFICATION` app-op `ignore`, and app notification importance `NONE`; `momentum_check_ins` remains importance 3. Settings shows Daily reminders OFF and “Notification permission is off.” This is evidence of an uninstall/reinstall or equivalent package-data reset during the test/install interval; the exact cause is not established. App database/history survival has not been checked.
 - The failed prerequisites stopped the smoke test before logcat was cleared or captured and before any diagnostic work was enqueued. No diagnostic notification was submitted or observed. No reminder ledger or attempt records were inspected. The current Settings UI does not expose per-window state; all four windows were enabled in the earlier same-day read-only snapshot, but their current persisted state is unverified.
 - This attempt is **BLOCKED**, does not establish background notification delivery, and does not count as Phase 7 physical reminder acceptance. Do not restore permissions or reminder preferences without explicit authorization; first establish whether the app database and user history survived.
+
+## Reminder reliability investigation and approved policy
+
+### Natural execution evidence — 2026-12-22
+
+Device: OnePlus CPH2613, Android 16/API 36, timezone `Asia/Kolkata`,
+package `com.rahulyadav.momentum`. The investigation was read-only.
+
+- **09:00 `morning_overview`:** worker entered at 09:05:05, before its
+  09:15 original expiry. Dependencies initialized, one attempt was reserved,
+  the authoritative eligibility count was three, and platform submission was
+  accepted at 09:05:07. Worker completed successfully at 09:05:08. No
+  opportunity-correlated Android visibility record was available.
+- **14:00 `afternoon_progress`:** WorkManager work had been enqueued on
+  December 21. Two worker executions entered at 14:20:43 and 14:20:46, after
+  the original 14:15 expiry. Both initialized background dependencies and
+  validated the target, then reservation rejected it as expired. Eligibility,
+  content generation, and platform submission were not reached. WorkManager
+  reported SUCCESS; that did not indicate delivery. The retained WorkSpec was
+  unavailable, so its native run-attempt count is unknown. The cause of the
+  delay/repeated starts remains unknown.
+- At the approximately 14:40 snapshot, 18:00 and 22:00 work remained
+  enqueued. The inspected JobScheduler entries showed no charging, battery,
+  idle, or network constraints.
+- No active or archived Android notification record correlated to these
+  opportunities. Aggregate posted counters do not establish visibility.
+
+The confirmed defect for the 14:00 opportunity was the strict expiry gate:
+late worker execution silently prevented eligibility and delivery while the
+opportunity could still be useful. This does not establish why Android started
+the worker late or guarantee future dispatch timing.
+
+### User-approved semantics and implementation
+
+Before semantic changes, the user approved:
+
+- Eligibility is pending, non-archived, non-deleted tasks that are unplanned or
+  planned for today/earlier. Future-planned tasks are excluded. Completed,
+  archived, and soft-deleted tasks do not qualify.
+- Keep the original 15-minute half-open opportunity unchanged. Persist a
+  separate deadline up to six hours after original scheduled time, capped at
+  the same local civil day and quiet-hours start.
+- Revalidate current task eligibility, preferences, timezone/date, quiet hours,
+  and notification capability before platform submission.
+- Coalesce several missed windows into one useful delivery with stable original
+  opportunity identities and atomic ownership. Do not blindly retry ambiguous
+  platform submission.
+- Keep WorkManager; do not add exact alarms, AlarmManager scheduling,
+  foreground services, or battery exemptions.
+
+The source implementation and regression tests now cover this policy. The
+updated build has **not** yet been validated through a natural physical-device
+execution; that remains outstanding. Android notification visibility must
+continue to be distinguished from app-side platform acceptance.

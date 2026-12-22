@@ -4,6 +4,13 @@ import 'task.dart';
 import 'task_history_entry.dart';
 import 'task_history_event.dart';
 
+class TaskPersistenceException implements Exception {
+  const TaskPersistenceException();
+
+  @override
+  String toString() => 'The task could not be saved.';
+}
+
 /// Contract for task persistence.
 abstract class TaskRepository {
   Future<Task> create(TaskDraft draft);

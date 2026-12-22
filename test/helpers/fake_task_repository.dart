@@ -29,6 +29,13 @@ class FakeTaskRepository implements TaskRepository {
   final StreamController<List<TaskHistoryEntry>> _historyProjectionController =
       StreamController<List<TaskHistoryEntry>>.broadcast();
 
+  void replaceTasks(List<Task> tasks) {
+    _tasks
+      ..clear()
+      ..addAll(tasks);
+    _emit();
+  }
+
   void _recordHistory(
     String taskId,
     TaskHistoryEventType eventType, {

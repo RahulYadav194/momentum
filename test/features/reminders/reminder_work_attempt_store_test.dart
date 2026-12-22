@@ -80,6 +80,143 @@ void main() {
   });
 
   test(
+    'late reservation atomically supersedes missed same-day windows',
+    () async {
+      final AppDatabase database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final DriftReminderWorkAttemptStore store = DriftReminderWorkAttemptStore(
+        database,
+      );
+      final int morningStart = _utc(9, 0);
+      final int afternoonStart = _utc(14, 0);
+      final ReminderWorkAttemptTarget morning = await store.prepareTarget(
+        localDateKey: '2026-12-06',
+        windowId: 'morning_overview',
+        scheduledStartUtcMs: morningStart,
+        originalExpiryUtcMs: _utc(9, 15),
+        catchUpUntilUtcMs: _utc(15, 0),
+        nowUtcMs: _utc(8, 0),
+      );
+      final ReminderWorkAttemptTarget afternoon = await store.prepareTarget(
+        localDateKey: '2026-12-06',
+        windowId: 'afternoon_progress',
+        scheduledStartUtcMs: afternoonStart,
+        originalExpiryUtcMs: _utc(14, 15),
+        catchUpUntilUtcMs: _utc(20, 0),
+        nowUtcMs: _utc(8, 0),
+      );
+
+      final ReminderWorkAttemptReservation reservation = await store
+          .reserveExecution(target: morning, nowUtcMs: _utc(14, 20));
+
+      expect(reservation.status, ReminderWorkAttemptReservationStatus.reserved);
+      expect(
+        reservation.coalescedOpportunities.map((value) => value.windowId),
+        <String>['afternoon_progress'],
+      );
+      expect(
+        reservation.coalescedOpportunities.single.catchUpUntilUtcMs,
+        _utc(20, 0),
+      );
+      expect(
+        await store.getOpportunityState(
+          localDateKey: '2026-12-06',
+          windowId: 'afternoon_progress',
+        ),
+        ReminderOpportunityState.superseded,
+      );
+      final ReminderWorkAttemptReservation duplicate = await store
+          .reserveExecution(target: afternoon, nowUtcMs: _utc(14, 21));
+      expect(duplicate.status, ReminderWorkAttemptReservationStatus.coalesced);
+      expect(duplicate.coalescedIntoWindowId, 'morning_overview');
+    },
+  );
+
+  test(
+    'concurrent late workers can claim only one coalesced batch owner',
+    () async {
+      final AppDatabase database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final DriftReminderWorkAttemptStore store = DriftReminderWorkAttemptStore(
+        database,
+      );
+      final ReminderWorkAttemptTarget morning = await store.prepareTarget(
+        localDateKey: '2026-12-06',
+        windowId: 'morning_overview',
+        scheduledStartUtcMs: _utc(9, 0),
+        originalExpiryUtcMs: _utc(9, 15),
+        catchUpUntilUtcMs: _utc(15, 0),
+        nowUtcMs: _utc(8, 0),
+      );
+      final ReminderWorkAttemptTarget afternoon = await store.prepareTarget(
+        localDateKey: '2026-12-06',
+        windowId: 'afternoon_progress',
+        scheduledStartUtcMs: _utc(10, 0),
+        originalExpiryUtcMs: _utc(10, 15),
+        catchUpUntilUtcMs: _utc(15, 0),
+        nowUtcMs: _utc(8, 0),
+      );
+
+      final List<ReminderWorkAttemptReservation> reservations =
+          await Future.wait(<Future<ReminderWorkAttemptReservation>>[
+            store.reserveExecution(target: morning, nowUtcMs: _utc(12, 0)),
+            store.reserveExecution(target: afternoon, nowUtcMs: _utc(12, 0)),
+          ]);
+
+      expect(
+        reservations.map((value) => value.status),
+        unorderedEquals(<ReminderWorkAttemptReservationStatus>[
+          ReminderWorkAttemptReservationStatus.reserved,
+          ReminderWorkAttemptReservationStatus.coalesced,
+        ]),
+      );
+      final int primaryIndex = reservations.indexWhere(
+        (value) =>
+            value.status == ReminderWorkAttemptReservationStatus.reserved,
+      );
+      final String primaryWindowId = primaryIndex == 0
+          ? 'morning_overview'
+          : 'afternoon_progress';
+      final String siblingWindowId = primaryIndex == 0
+          ? 'afternoon_progress'
+          : 'morning_overview';
+      expect(
+        reservations[1 - primaryIndex].coalescedIntoWindowId,
+        primaryWindowId,
+      );
+      expect(
+        await store.getOpportunityState(
+          localDateKey: '2026-12-06',
+          windowId: primaryWindowId,
+        ),
+        ReminderOpportunityState.claimed,
+      );
+      expect(
+        await store.getOpportunityState(
+          localDateKey: '2026-12-06',
+          windowId: siblingWindowId,
+        ),
+        ReminderOpportunityState.superseded,
+      );
+      final List<ReminderWorkAttempt> attempts = await database
+          .select(database.reminderWorkAttempts)
+          .get();
+      expect(
+        attempts
+            .singleWhere((value) => value.windowId == primaryWindowId)
+            .attemptCount,
+        1,
+      );
+      expect(
+        attempts
+            .singleWhere((value) => value.windowId == siblingWindowId)
+            .attemptCount,
+        0,
+      );
+    },
+  );
+
+  test(
     'attempt count survives a database close and process recreation',
     () async {
       final Directory directory = await Directory.systemTemp.createTemp(
@@ -96,6 +233,7 @@ void main() {
             );
         final ReminderWorkAttemptTarget firstTarget = await _prepare(
           firstStore,
+          catchUpUntilUtcMs: _utc(15, 0),
         );
         expect(
           (await firstStore.reserveExecution(
@@ -119,9 +257,18 @@ void main() {
               windowId: 'morning_overview',
               scheduledStartUtcMs: _utc(9, 0),
               originalExpiryUtcMs: _utc(9, 15),
+              catchUpUntilUtcMs: _utc(15, 0),
               nowUtcMs: _utc(9, 6),
             );
         expect(persistedTarget.originalExpiryUtcMs, _utc(9, 15));
+        expect(persistedTarget.catchUpUntilUtcMs, _utc(15, 0));
+        expect(
+          await recreatedStore.getOpportunityState(
+            localDateKey: '2026-12-06',
+            windowId: 'morning_overview',
+          ),
+          ReminderOpportunityState.claimed,
+        );
         expect(
           (await recreatedStore.reserveExecution(
             target: persistedTarget,
@@ -358,12 +505,14 @@ void main() {
 }
 
 Future<ReminderWorkAttemptTarget> _prepare(
-  DriftReminderWorkAttemptStore store,
-) => store.prepareTarget(
+  DriftReminderWorkAttemptStore store, {
+  int? catchUpUntilUtcMs,
+}) => store.prepareTarget(
   localDateKey: '2026-12-06',
   windowId: 'morning_overview',
   scheduledStartUtcMs: _utc(9, 0),
   originalExpiryUtcMs: _utc(9, 15),
+  catchUpUntilUtcMs: catchUpUntilUtcMs,
   nowUtcMs: _utc(8, 50),
 );
 

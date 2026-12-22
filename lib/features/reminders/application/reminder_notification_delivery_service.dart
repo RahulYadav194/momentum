@@ -8,6 +8,9 @@ import '../domain/reminder_notification_capability.dart';
 import '../domain/reminder_repository.dart';
 import 'reminder_debug_trace.dart';
 import 'reminder_evaluation_coordinator.dart';
+import 'reminder_execution_diagnostics.dart';
+import 'reminder_notification_content.dart';
+import 'reminder_work_attempts.dart';
 
 enum ReminderNotificationDeliveryOutcome {
   noRecord,
@@ -26,22 +29,28 @@ class ReminderNotificationDeliveryService {
     required ReminderEvaluationCoordinator coordinator,
     required ReminderNotificationService notificationService,
     required ReminderEvaluationClock clock,
+    ReminderWorkAttemptStore? attemptStore,
+    ReminderNotificationContentProvider? contentProvider,
   }) : _reminderRepository = reminderRepository,
        _coordinator = coordinator,
        _notificationService = notificationService,
-       _clock = clock;
-
-  static const String notificationTitle = 'A quick Momentum check-in';
-  static const String notificationBody = 'Take a moment to review your day.';
+       _clock = clock,
+       _attemptStore = attemptStore,
+       _contentProvider =
+           contentProvider ??
+           const RuleBasedReminderNotificationContentProvider();
 
   final ReminderRepository _reminderRepository;
   final ReminderEvaluationCoordinator _coordinator;
   final ReminderNotificationService _notificationService;
   final ReminderEvaluationClock _clock;
+  final ReminderWorkAttemptStore? _attemptStore;
+  final ReminderNotificationContentProvider _contentProvider;
 
   Future<ReminderNotificationDeliveryOutcome> deliverPersisted({
     required String localDateKey,
     required String windowId,
+    ReminderExecutionDiagnosticSession? diagnostics,
   }) async {
     reminderDebugTrace(
       'delivery_service_entry',
@@ -50,11 +59,13 @@ class ReminderNotificationDeliveryService {
         'windowId': windowId,
       },
     );
+    await diagnostics?.record(ReminderExecutionDiagnosticType.deliveryStarted);
     try {
       final ReminderNotificationDeliveryOutcome outcome =
           await _deliverPersisted(
             localDateKey: localDateKey,
             windowId: windowId,
+            diagnostics: diagnostics,
           );
       reminderDebugTrace(
         'delivery_service_result',
@@ -66,6 +77,12 @@ class ReminderNotificationDeliveryService {
       );
       return outcome;
     } catch (error) {
+      await diagnostics?.record(
+        ReminderExecutionDiagnosticType.deliverySkipped,
+        outcomeCode: 'error',
+        reasonCode: 'delivery_service_error',
+        errorType: error.runtimeType.toString(),
+      );
       reminderDebugTrace(
         'delivery_service_failure',
         fields: <String, Object?>{
@@ -81,36 +98,80 @@ class ReminderNotificationDeliveryService {
   Future<ReminderNotificationDeliveryOutcome> _deliverPersisted({
     required String localDateKey,
     required String windowId,
+    ReminderExecutionDiagnosticSession? diagnostics,
   }) async {
     final ReminderCheckInRecord? record = await _reminderRepository
         .getCheckInRecord(localDateKey: localDateKey, windowId: windowId);
     if (record == null) {
+      await _recordSkip(
+        diagnostics,
+        ReminderNotificationDeliveryOutcome.noRecord,
+        'no_ledger_record',
+      );
       return ReminderNotificationDeliveryOutcome.noRecord;
     }
     if (record.state != ReminderCheckInState.ready ||
         record.decisionCode != ReminderDecisionReason.eligible ||
         record.attemptCount != 0) {
+      final String reason = record.attemptCount > 0
+          ? 'already_attempted'
+          : record.decisionCode == null
+          ? 'ledger_not_ready'
+          : reminderDecisionReasonCode(record.decisionCode!);
+      await _recordSkip(
+        diagnostics,
+        ReminderNotificationDeliveryOutcome.notEligible,
+        reason,
+      );
       return ReminderNotificationDeliveryOutcome.notEligible;
     }
 
-    final ReminderNotificationDeliveryOutcome? initialPreflight =
-        await _preflightOutcome(record);
-    if (initialPreflight != null) {
-      return initialPreflight;
+    final _DeliveryPreflightResult initialPreflight = await _preflight(record);
+    final ReminderNotificationDeliveryOutcome? initialOutcome =
+        initialPreflight.outcome;
+    if (initialOutcome != null) {
+      await _setStateForPreflight(record, initialOutcome);
+      await _recordSkip(
+        diagnostics,
+        initialOutcome,
+        initialPreflight.reasonCode ?? initialOutcome.name,
+      );
+      return initialOutcome;
     }
 
     final ReminderNotificationCapability capability = await _notificationService
         .getCapability();
     if (!capability.canNotify) {
-      return _recordPreflightFailure(record, _capabilityErrorCode(capability));
+      final _DeliveryPreflightResult blocked = await _recordPreflightFailure(
+        record,
+        _capabilityErrorCode(capability),
+      );
+      await _setOpportunityState(
+        record,
+        ReminderOpportunityState.permanentlySkipped,
+      );
+      await _recordSkip(
+        diagnostics,
+        blocked.outcome!,
+        blocked.reasonCode ?? 'notification_capability_blocked',
+      );
+      return blocked.outcome!;
     }
 
-    final ReminderNotificationDeliveryOutcome? finalPreflight =
-        await _preflightOutcome(record);
-    if (finalPreflight != null) {
-      return finalPreflight;
+    final _DeliveryPreflightResult finalPreflight = await _preflight(record);
+    final ReminderNotificationDeliveryOutcome? finalOutcome =
+        finalPreflight.outcome;
+    if (finalOutcome != null) {
+      await _setStateForPreflight(record, finalOutcome);
+      await _recordSkip(
+        diagnostics,
+        finalOutcome,
+        finalPreflight.reasonCode ?? finalOutcome.name,
+      );
+      return finalOutcome;
     }
 
+    await _setOpportunityState(record, ReminderOpportunityState.eligible);
     final int attemptedAtUtcMs = _clock.now().toUtc().millisecondsSinceEpoch;
     final ReminderCheckInRecord? submitting = await _reminderRepository
         .claimDeliveryAttempt(
@@ -127,52 +188,174 @@ class ReminderNotificationDeliveryService {
           windowId: record.windowId,
         );
         if (expired) {
+          await _setOpportunityState(record, ReminderOpportunityState.expired);
+          await _recordSkip(
+            diagnostics,
+            ReminderNotificationDeliveryOutcome.expired,
+            'opportunity_expired_before_delivery_claim',
+          );
           return ReminderNotificationDeliveryOutcome.expired;
         }
       }
+      await _recordSkip(
+        diagnostics,
+        ReminderNotificationDeliveryOutcome.alreadyAttempted,
+        'delivery_claim_denied',
+      );
       return ReminderNotificationDeliveryOutcome.alreadyAttempted;
     }
 
     final int? expiryUtcMs = record.opportunityExpiryUtcMs;
+    final int deadlineUtcMs =
+        record.catchUpUntilUtcMs != null &&
+            expiryUtcMs != null &&
+            record.catchUpUntilUtcMs! > expiryUtcMs
+        ? record.catchUpUntilUtcMs!
+        : expiryUtcMs ?? 0;
     if (expiryUtcMs == null ||
-        _clock.now().toUtc().millisecondsSinceEpoch >= expiryUtcMs) {
+        _clock.now().toUtc().millisecondsSinceEpoch >= deadlineUtcMs) {
       await _reminderRepository.recordAttemptFailure(
         localDateKey: record.localDateKey,
         windowId: record.windowId,
         errorCode: 'opportunity_expired_before_platform',
         outcomeUnknown: false,
       );
+      await _setOpportunityState(record, ReminderOpportunityState.expired);
+      await _recordSkip(
+        diagnostics,
+        ReminderNotificationDeliveryOutcome.expired,
+        'opportunity_expired_before_platform',
+        opportunityExpired: true,
+      );
       return ReminderNotificationDeliveryOutcome.expired;
     }
 
+    final ReminderNotificationContent content =
+        await createSafeReminderNotificationContent(
+          provider: _contentProvider,
+          context: ReminderNotificationContext(
+            windowId: record.windowId,
+            localDateKey: record.localDateKey,
+            pendingTaskCount: finalPreflight.pendingTaskCount!,
+            createdAt: _clock.now().toUtc(),
+          ),
+        );
+    await diagnostics?.record(
+      ReminderExecutionDiagnosticType.notificationContentSelected,
+      outcomeCode: 'selected',
+      eligiblePendingTaskCount: finalPreflight.pendingTaskCount,
+      contentProviderId: content.sourceIdentifier,
+      contentCategory: content.category.name,
+    );
+    await _setOpportunityState(record, ReminderOpportunityState.submitting);
+
     try {
+      await diagnostics?.record(
+        ReminderExecutionDiagnosticType.platformSubmissionStarted,
+        eligiblePendingTaskCount: finalPreflight.pendingTaskCount,
+        contentProviderId: content.sourceIdentifier,
+        contentCategory: content.category.name,
+      );
       await _notificationService.showCheckIn(
         id: notificationIdFor(record.localDateKey, record.windowId),
-        title: notificationTitle,
-        body: notificationBody,
+        title: content.title,
+        body: content.body,
       );
-    } catch (error, stackTrace) {
+    } catch (error) {
+      await diagnostics?.record(
+        ReminderExecutionDiagnosticType.platformFailed,
+        outcomeCode: 'unknown',
+        reasonCode: 'platform_submission_failed',
+        eligiblePendingTaskCount: finalPreflight.pendingTaskCount,
+        contentProviderId: content.sourceIdentifier,
+        contentCategory: content.category.name,
+        errorType: error.runtimeType.toString(),
+      );
       await _reminderRepository.recordAttemptFailure(
         localDateKey: record.localDateKey,
         windowId: record.windowId,
         errorCode: 'platform_outcome_unknown',
         outcomeUnknown: true,
       );
+      await _setOpportunityState(
+        record,
+        ReminderOpportunityState.outcomeUnknown,
+      );
       developer.log(
-        'Reminder platform delivery outcome is unknown.',
+        'Reminder platform delivery outcome is unknown '
+        '(${error.runtimeType}).',
         name: 'momentum.reminders.delivery',
-        error: error,
-        stackTrace: stackTrace,
       );
       return ReminderNotificationDeliveryOutcome.outcomeUnknown;
     }
 
+    await diagnostics?.record(
+      ReminderExecutionDiagnosticType.platformAccepted,
+      outcomeCode: 'accepted_by_platform',
+      eligiblePendingTaskCount: finalPreflight.pendingTaskCount,
+      contentProviderId: content.sourceIdentifier,
+      contentCategory: content.category.name,
+    );
     await _reminderRepository.recordPlatformAcceptance(
       localDateKey: record.localDateKey,
       windowId: record.windowId,
       acceptedAtUtcMs: _clock.now().toUtc().millisecondsSinceEpoch,
     );
+    await _setOpportunityState(
+      record,
+      ReminderOpportunityState.platformAccepted,
+    );
     return ReminderNotificationDeliveryOutcome.acceptedByPlatform;
+  }
+
+  Future<void> _setStateForPreflight(
+    ReminderCheckInRecord record,
+    ReminderNotificationDeliveryOutcome outcome,
+  ) async {
+    switch (outcome) {
+      case ReminderNotificationDeliveryOutcome.expired:
+        await _setOpportunityState(record, ReminderOpportunityState.expired);
+      case ReminderNotificationDeliveryOutcome.blocked:
+      case ReminderNotificationDeliveryOutcome.notEligible:
+        await _setOpportunityState(
+          record,
+          ReminderOpportunityState.permanentlySkipped,
+        );
+      case ReminderNotificationDeliveryOutcome.noRecord:
+      case ReminderNotificationDeliveryOutcome.notDue:
+      case ReminderNotificationDeliveryOutcome.alreadyAttempted:
+      case ReminderNotificationDeliveryOutcome.acceptedByPlatform:
+      case ReminderNotificationDeliveryOutcome.outcomeUnknown:
+        break;
+    }
+  }
+
+  Future<void> _setOpportunityState(
+    ReminderCheckInRecord record,
+    ReminderOpportunityState state,
+  ) async {
+    final ReminderWorkAttemptStore? attemptStore = _attemptStore;
+    final int? expiryUtcMs = record.opportunityExpiryUtcMs;
+    if (attemptStore == null || expiryUtcMs == null) return;
+    final ReminderOpportunityState? currentState = await attemptStore
+        .getOpportunityState(
+          localDateKey: record.localDateKey,
+          windowId: record.windowId,
+        );
+    if (currentState == null) return;
+    await attemptStore.setOpportunityState(
+      target: ReminderWorkAttemptTarget(
+        localDateKey: record.localDateKey,
+        windowId: record.windowId,
+        scheduledStartUtcMs:
+            expiryUtcMs -
+            ReminderEvaluationCoordinator.gracePeriod.inMilliseconds,
+        originalExpiryUtcMs: expiryUtcMs,
+        catchUpUntilUtcMs: record.catchUpUntilUtcMs,
+      ),
+      state: state,
+      nowUtcMs: _clock.now().toUtc().millisecondsSinceEpoch,
+    );
   }
 
   static int notificationIdFor(String localDateKey, String windowId) {
@@ -190,24 +373,34 @@ class ReminderNotificationDeliveryService {
     return civilDate * ReminderCheckInWindow.defaults.length + windowIndex;
   }
 
-  Future<ReminderNotificationDeliveryOutcome?> _preflightOutcome(
+  Future<_DeliveryPreflightResult> _preflight(
     ReminderCheckInRecord record,
   ) async {
-    final ReminderDeliveryEligibility eligibility = await _coordinator
+    final ReminderDeliveryValidation validation = await _coordinator
         .revalidateForDelivery(record);
-    switch (eligibility) {
+    switch (validation.eligibility) {
       case ReminderDeliveryEligibility.notDue:
-        return ReminderNotificationDeliveryOutcome.notDue;
+        return const _DeliveryPreflightResult.stopped(
+          ReminderNotificationDeliveryOutcome.notDue,
+          'not_due',
+        );
       case ReminderDeliveryEligibility.expired:
         final bool expired = await _reminderRepository.tryMarkExpired(
           localDateKey: record.localDateKey,
           windowId: record.windowId,
         );
-        return expired
-            ? ReminderNotificationDeliveryOutcome.expired
-            : ReminderNotificationDeliveryOutcome.alreadyAttempted;
+        return _DeliveryPreflightResult.stopped(
+          expired
+              ? ReminderNotificationDeliveryOutcome.expired
+              : ReminderNotificationDeliveryOutcome.alreadyAttempted,
+          expired ? 'opportunity_expired' : 'already_attempted',
+        );
       case ReminderDeliveryEligibility.eligible:
-        return null;
+        final int? pendingTaskCount = validation.pendingTaskCount;
+        if (pendingTaskCount == null || pendingTaskCount <= 0) {
+          return _recordPreflightFailure(record, 'no_pending_tasks');
+        }
+        return _DeliveryPreflightResult.eligible(pendingTaskCount);
       case ReminderDeliveryEligibility.opportunityExpiryUnavailable:
         return _recordPreflightFailure(
           record,
@@ -226,7 +419,21 @@ class ReminderNotificationDeliveryService {
     }
   }
 
-  Future<ReminderNotificationDeliveryOutcome> _recordPreflightFailure(
+  Future<void> _recordSkip(
+    ReminderExecutionDiagnosticSession? diagnostics,
+    ReminderNotificationDeliveryOutcome outcome,
+    String reasonCode, {
+    bool? opportunityExpired,
+  }) async {
+    await diagnostics?.record(
+      ReminderExecutionDiagnosticType.deliverySkipped,
+      outcomeCode: outcome.name,
+      reasonCode: reasonCode,
+      opportunityExpired: opportunityExpired,
+    );
+  }
+
+  Future<_DeliveryPreflightResult> _recordPreflightFailure(
     ReminderCheckInRecord record,
     String errorCode,
   ) async {
@@ -236,9 +443,12 @@ class ReminderNotificationDeliveryService {
           windowId: record.windowId,
           errorCode: errorCode,
         );
-    return recorded
-        ? ReminderNotificationDeliveryOutcome.blocked
-        : ReminderNotificationDeliveryOutcome.alreadyAttempted;
+    return _DeliveryPreflightResult.stopped(
+      recorded
+          ? ReminderNotificationDeliveryOutcome.blocked
+          : ReminderNotificationDeliveryOutcome.alreadyAttempted,
+      errorCode,
+    );
   }
 
   String _capabilityErrorCode(ReminderNotificationCapability capability) {
@@ -265,4 +475,17 @@ class ReminderNotificationDeliveryService {
     }
     return 'check_in_channel_unverified';
   }
+}
+
+class _DeliveryPreflightResult {
+  const _DeliveryPreflightResult.eligible(this.pendingTaskCount)
+    : outcome = null,
+      reasonCode = null;
+
+  const _DeliveryPreflightResult.stopped(this.outcome, this.reasonCode)
+    : pendingTaskCount = null;
+
+  final int? pendingTaskCount;
+  final ReminderNotificationDeliveryOutcome? outcome;
+  final String? reasonCode;
 }

@@ -6,6 +6,7 @@ class ReminderEvaluationTarget {
     required this.windowId,
     this.scheduledStartUtcMs,
     this.originalExpiryUtcMs,
+    this.catchUpUntilUtcMs,
   }) {
     if (!_isCanonicalDateKey(localDateKey)) {
       throw ArgumentError.value(
@@ -32,12 +33,23 @@ class ReminderEvaluationTarget {
         'A scheduled reminder target must have its original grace interval.',
       );
     }
+    if (catchUpUntilUtcMs != null &&
+        (scheduledStartUtcMs == null ||
+            catchUpUntilUtcMs! < scheduledStartUtcMs! ||
+            catchUpUntilUtcMs! - scheduledStartUtcMs! >
+                const Duration(hours: 6).inMilliseconds)) {
+      throw ArgumentError(
+        'A reminder catch-up deadline must be within six hours of its '
+        'scheduled start.',
+      );
+    }
   }
 
   final String localDateKey;
   final String windowId;
   final int? scheduledStartUtcMs;
   final int? originalExpiryUtcMs;
+  final int? catchUpUntilUtcMs;
 
   static String dateKeyFor(DateTime localDateTime) =>
       '${localDateTime.year.toString().padLeft(4, '0')}-'

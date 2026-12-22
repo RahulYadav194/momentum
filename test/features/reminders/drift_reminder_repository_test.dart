@@ -93,6 +93,57 @@ void main() {
     },
   );
 
+  test(
+    'delivery claim remains valid through the persisted catch-up deadline',
+    () async {
+      final int expiry = DateTime.utc(
+        2026,
+        12,
+        6,
+        9,
+        15,
+      ).millisecondsSinceEpoch;
+      final int catchUpUntil = DateTime.utc(
+        2026,
+        12,
+        6,
+        15,
+      ).millisecondsSinceEpoch;
+      final result = await repository.claimAndRecordDecision(
+        localDateKey: '2026-12-06',
+        windowId: 'morning_overview',
+        windowMinuteOfDay: 540,
+        evaluatedAtUtcMs: DateTime.utc(
+          2026,
+          12,
+          6,
+          9,
+          20,
+        ).millisecondsSinceEpoch,
+        opportunityExpiryUtcMs: expiry,
+        catchUpUntilUtcMs: catchUpUntil,
+        decisionCode: ReminderDecisionReason.eligible,
+      );
+
+      final ReminderCheckInRecord? submitting = await repository
+          .claimDeliveryAttempt(
+            localDateKey: '2026-12-06',
+            windowId: 'morning_overview',
+            attemptedAtUtcMs: DateTime.utc(
+              2026,
+              12,
+              6,
+              9,
+              30,
+            ).millisecondsSinceEpoch,
+          );
+
+      expect(result.record.opportunityExpiryUtcMs, expiry);
+      expect(result.record.catchUpUntilUtcMs, catchUpUntil);
+      expect(submitting?.state, ReminderCheckInState.submitting);
+    },
+  );
+
   test('claim-and-record recovers and locks one provisional record', () async {
     await repository.claimCheckInOpportunity(
       localDateKey: '2026-10-25',

@@ -1,6 +1,7 @@
 # Momentum Phase 7 Handover
 
-This handover reflects the source and audit evidence reviewed on 2026-12-13. It is not a Phase 7 acceptance or release approval.
+This handover reflects the source and audit evidence reviewed for the approved catch-up stabilization. It is not a Phase 7 acceptance or release approval.
+For the latest execution-observability implementation and next-agent instructions, also read [`PHASE_8_HANDOVER.md`](./PHASE_8_HANDOVER.md).
 
 ## Project overview
 
@@ -38,7 +39,7 @@ For generated Drift code when a future schema change genuinely requires it:
 fvm dart run build_runner build --delete-conflicting-outputs
 ```
 
-The README remains useful for product and development context, but its schema-version statement is stale: it refers to v6, while the live database is v10. Do not use that statement as current schema evidence.
+The README remains useful for product and development context, but its schema-version statement is stale: it refers to v6, while the current source declares Drift schema v13. Do not use the README statement as current schema evidence.
 
 ## Milestone status and evidence
 
@@ -52,16 +53,16 @@ The README remains useful for product and development context, but its schema-ve
 | Phase 7.0 — architecture readiness | The readiness audit and product decisions are recorded in prior session context; no standalone audit report exists in the repository yet. | Audit was performed; formal approval is not established by the available record. |
 | Phase 7.1 — decision engine | Domain decision engine and focused tests are present. | Implemented and tested in the project suite; no separate formal review/approval record verified. |
 | Phase 7.2 — preferences/state | Reminder preferences, per-window settings, repository, and tests are present. | Implemented and tested; no separate formal approval record verified. |
-| Phase 7.3 — persistence foundation | Reminder preferences, windows, and decision ledger were introduced by the v7/v8 migration path. | Migration and repository tests exist. The current schema has advanced to v9. |
+| Phase 7.3 — persistence foundation | Reminder preferences, windows, decision ledger, durable opportunity state, and execution diagnostics are backed by Drift. | Migrations through schema v13 and repository/migration tests are present. |
 | Phase 7.4 — evaluation coordinator | Coordinator, lifecycle handling, decision persistence, and tests are present. | Implemented and tested; no separate formal approval record verified. |
-| Phase 7.5.1 — Android toolchain | Android plugin/Gradle integration and reminder dependencies are present. | The latest reported debug APK build succeeded; no separate formal approval record verified. |
+| Phase 7.5.1 — Android toolchain | Android plugin/Gradle integration and reminder dependencies are present. | The debug APK built successfully during stabilization; no separate formal approval record verified. |
 | Phase 7.5.2 — permission UX/channels | Settings opt-in, permission/capability checks, system-settings link, and Android channel initialization are present. | Service/settings tests exist; no separate formal approval record verified. |
-| Phase 7.5.3 — WorkManager background evaluation | Scheduler, worker entry point, isolated background dependencies, durable execution attempts, and tests are present. | A previous independent audit found retry/terminal-error and test/portability defects. The preceding implementation turn reported corrections and “ready for final review,” not approval. A post-correction independent review and physical-device QA remain outstanding. |
-| Phase 7.5.4 — notification delivery | Persisted eligible decisions are revalidated, capability-checked, atomically claimed, and submitted through `flutter_local_notifications`; ambiguous submission is not blindly retried. | Delivery service tests pass. Natural scheduled reminder delivery has not passed physical-device acceptance. |
+| Phase 7.5.3 — WorkManager background evaluation | Scheduler, worker entry point, isolated background dependencies, durable execution attempts, and tests are present. | Two natural WorkManager executions on 2026-12-13 are recorded as `SUCCEEDED` with one run attempt each: `afternoon_progress` and `day_wrap_up`. Broader device reliability testing and final review remain outstanding. |
+| Phase 7.5.4 — notification delivery | Persisted eligible decisions are revalidated, capability-checked, atomically claimed, and submitted through `flutter_local_notifications`; ambiguous submission is not blindly retried. | Two natural deliveries have ledger platform-acceptance evidence. The afternoon notification was independently confirmed visible by the user; Android recorded the day-wrap notification as enqueued, alerted, visible, and clicked. Repeated delivery reliability testing and release acceptance remain outstanding. |
 | Phase 7.5.5 — background integration and diagnostics | Foreground and WorkManager paths use the delivery service. A debug-only WorkManager diagnostic worker exercises headless notification submission without reminder eligibility/ledger evaluation. | Plugin registration passed on an emulator. A physical-device background notification smoke test was reported PASS; it does not establish natural reminder acceptance. |
-| Phase 7.6/7.7 — acceptance and release review | Regression, device QA, and review records are maintained in [Phase 7 Device QA](./PHASE_7_DEVICE_QA.md). | Physical natural-reminder acceptance and final release review remain incomplete. |
+| Phase 7.6/7.7 — acceptance and release review | Regression, device QA, and review records are maintained in [Phase 7 Device QA](./PHASE_7_DEVICE_QA.md). | Two successful natural deliveries are recorded; broader reliability testing and final release review remain incomplete. |
 
-The 2026-12-13 audit ran **137 reminder tests** successfully; analyzer, formatter check, and diff check passed; the debug APK built; and the Android plugin-registration instrumentation test passed on a Pixel 5 emulator. See the dated record in [Phase 7 Device QA](./PHASE_7_DEVICE_QA.md). These results do not constitute physical natural-reminder acceptance or release approval.
+The 2026-12-13 audit ran **137 reminder tests** successfully; analyzer, formatter check, and diff check passed; the debug APK built; and the Android plugin-registration instrumentation test passed on a Pixel 5 emulator. Separately, two natural OnePlus deliveries are recorded in [Phase 7 Device QA](./PHASE_7_DEVICE_QA.md); repeated reliability and release approval remain outstanding.
 
 ## Current reminder implementation
 
@@ -74,7 +75,7 @@ The 2026-12-13 audit ran **137 reminder tests** successfully; analyzer, formatte
 5. `reminderWorkCallbackDispatcher` is a top-level VM entry point. The worker opens its own dependencies/database connection, reserves a durable attempt, evaluates only its target, and reconciles future work.
 6. When a persisted decision is eligible and ready, both the foreground lifecycle path and WorkManager worker can invoke `ReminderNotificationDeliveryService`. It revalidates the opportunity and capability, claims delivery atomically, and calls the notification service with generic content. Platform submission acceptance is recorded separately from proof of user visibility.
 7. `PluginReminderNotificationAdapter` initializes `flutter_local_notifications`, ensures the `momentum_check_ins` channel exists, checks runtime permission plus app/channel availability, and invokes `show()`. The native capability bridge is a `FlutterPlugin`, included in the generated plugin registrant rather than depending on `MainActivity`; it is available to automatically registered headless engines.
-8. A separate debug-only `ReminderNotificationDiagnosticWorker` uses the background dependency initializer and notification service/capability/plugin/channel to submit a generic smoke-test notification. It bypasses natural reminder scheduling, eligibility, durable reminder reservation, and the delivery ledger. A physical-device run was reported PASS, but that result does not prove the real reminder pipeline works end to end.
+8. A separate debug-only `ReminderNotificationDiagnosticWorker` uses the background dependency initializer and notification service/capability/plugin/channel to submit a generic smoke-test notification. It bypasses natural reminder scheduling, eligibility, durable reminder reservation, and the delivery ledger. Its reported physical-device PASS remains distinct from the naturally scheduled OnePlus delivery recorded in [Phase 7 Device QA](./PHASE_7_DEVICE_QA.md).
 
 ### Important boundaries and files
 
@@ -102,21 +103,24 @@ The database seeds global reminders **off**, quiet hours **on** from 23:00 to 08
 
 The current Settings UI exposes global opt-in and notification capability, but not individual window-time, per-window enablement, or quiet-hour editing. Persisted/repository support exists; do not describe these controls as user-facing until verified in the UI.
 
-The decision ledger is keyed by local civil date plus stable window ID. It distinguishes suppressed/ready/submitting/platform-accepted/failed/unknown/expired states. The ledger, not the WorkManager retry table, is authoritative for evaluation decisions. Global-off exits without claiming a ledger entry; disabled windows can be recorded as suppressed when evaluated. Eligible tasks must be pending, planned for the local day, and not archived or soft-deleted; completed tasks do not qualify.
+The decision ledger is keyed by local civil date plus stable window ID. It distinguishes suppressed/ready/submitting/platform-accepted/failed/unknown/expired states. The ledger, not the WorkManager retry table, is authoritative for evaluation decisions. Global-off exits without claiming a ledger entry; disabled windows can be recorded as suppressed when evaluated. Eligible tasks are pending, not archived or soft-deleted, and either unplanned or planned for today/earlier. Future-planned and completed tasks do not qualify.
 
 ### Database and migrations
 
-[`app_database.dart`](../lib/core/database/app_database.dart) declares schema **v10**. The migration path is forward-only:
+[`app_database.dart`](../lib/core/database/app_database.dart) declares schema **v13**. The migration path is forward-only:
 
 - Earlier migrations establish task fields/history and Goals/Goal history.
 - v7 adds reminder preferences, window preferences, and the decision ledger.
 - v8 repairs/validates accepted-ledger state while preserving records.
 - v9 adds `reminder_work_attempts` for durable WorkManager execution accounting.
 - v10 adds the immutable opportunity-expiry field to reminder decision records.
+- v11 adds `reminder_execution_events` for structured reminder execution diagnostics.
+- v12 adds durable catch-up deadlines and explicit opportunity state/coalescing fields to reminder records.
+- v13 adds the catch-up deadline to diagnostic events.
 
-The work-attempt table is separate from the decision ledger. It records date/window, original scheduled start and expiry UTC milliseconds, count, in-progress ownership/lease, and update time. It allows a pre-execution target replacement for changed window settings but does not replace a target after execution has started. At most three reservations (one initial execution plus two retries) are allowed, and the original opportunity is half-open: `start <= now < expiry`.
+The work-attempt table is separate from the decision ledger. It records date/window, original scheduled start and expiry UTC milliseconds, approved catch-up deadline, opportunity state, coalescing identity, count, in-progress ownership/lease, and update time. It allows a pre-execution target replacement for changed window settings but does not replace a target after execution has started. At most three reservations (one initial execution plus two retries) are allowed. The original 15-minute opportunity remains half-open and immutable; a late worker may proceed only before the persisted catch-up deadline.
 
-Foreground and WorkManager engines open independent Drift connections to the same named `momentum` SQLite database. Production setup sets `PRAGMA busy_timeout = 5000`; cross-engine sharing is intentionally disabled. No explicit WAL-mode setting was found in the app connection code, so do not assume WAL. A timeout alone is not the concurrency design: transactions, unique ledger keys, conditional attempt updates, and stale-target checks are also relied upon.
+Foreground and WorkManager engines open independent Drift connections to the same named `momentum` SQLite database. Production setup explicitly sets `PRAGMA journal_mode = WAL` and `PRAGMA busy_timeout = 5000`; cross-engine sharing is intentionally disabled. A timeout alone is not the concurrency design: transactions, unique ledger keys, conditional attempt updates, and stale-target checks are also relied upon.
 
 Existing task and Goal history, preferences, and reminder ledger must be preserved. Never rewrite historical completion timestamps/events. Task `completedAt` is the immutable original completion marker; each genuine completion/re-completion or reopening is represented by append-only task history with an event timestamp. Use completion history events—not `completedAt` alone—for future repeated-completion-time analysis. No Planned Time field is warranted.
 
@@ -125,35 +129,76 @@ Existing task and Goal history, preferences, and reminder ledger must be preserv
 - Persisted event/schedule instants are UTC; local civil-date keys are separate. The device IANA zone is resolved through `flutter_timezone` and the `timezone` database.
 - DST tests establish the current policy: a nonexistent wall time resolves to the first valid instant after the gap; an ambiguous repeated wall time resolves to its first occurrence. See [`iana_timezone_resolver_test.dart`](../test/features/reminders/iana_timezone_resolver_test.dart).
 - Re-resolve the timezone on worker execution/reconciliation. A timezone or date change must not cause a stale target to claim a different local date/window.
-- The grace interval is 15 minutes, half-open. Missed opportunities are skipped; there is no catch-up notification. WorkManager is best-effort, not an exact clock.
-- WorkManager does not guarantee dispatch at 09:00, 14:00, 18:00, 22:00, or within the 15-minute grace interval. The timing guarantee has not been established on the target OnePlus device. Exact alarms are deliberately not used.
+- The original opportunity is 15 minutes, half-open. After the approved reliability update, a late execution may catch up for at most six hours from the original start, within the same local date, capped at quiet-hours start. Several missed windows are atomically coalesced into one primary opportunity. Current preferences, task eligibility, local date, and quiet hours are revalidated before platform submission.
+- WorkManager does not guarantee dispatch at 09:00, 14:00, 18:00, 22:00, or within the 15-minute grace interval. Two natural OnePlus runs evaluated and delivered within their 15-minute opportunities; broader reliability is still unestablished. Exact alarms are deliberately not used.
 - Source and the existing merged debug manifest show `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, WorkManager initialization, `SystemJobService`, and its reschedule receiver. No exact-alarm permission or notification-delivery receiver was found in the inspected manifest. The exact merged manifest can vary with dependencies/build configuration; recheck it for release builds.
 - Android notification channel is `momentum_check_ins` (“Momentum check-ins”), with default importance. Permission is requested only after explicit user action; system/app/channel capability is refreshed on resume. A successful platform acceptance must never be described as proof the user saw a notification.
+
+### December 19 real-device evidence
+
+The OnePlus CPH2613 (Android 16/API 36, `Asia/Kolkata`, package `com.rahulyadav.momentum`) evidence is a historical device-QA record. It must be reported with the following confirmed facts and boundaries:
+
+- **09:00 morning overview:** no notification was received. A target had been prepared on December 18, but no matching WorkSpec remained in the inspected WorkManager database. No durable attempt or eligibility record existed. Android recorded an Oplus system-process kill around 09:00:24; whether it affected reminder execution is unknown. Global reminder settings were updated at 10:57, so the setting value at 09:00 is unknown. Root cause remains unknown.
+- **14:00 afternoon progress:** no notification was received. The WorkSpec was enqueued at 10:57:30.209 and had calculated due time 13:59:59.209. WorkManager marked it SUCCESS with one run attempt, but no durable attempt reservation or eligibility-ledger record existed. The strongest hypothesis is that it started after the 14:15 expiry and exited before reservation; actual worker start time is unavailable. Root cause is unconfirmed.
+- **18:00 evening progress:** the user received the notification. The displayed task count was two and matched the user's task records. Eligibility evaluated at 18:02:03.364, attempt claimed at 18:02:04.106, platform acceptance recorded at 18:02:04.217, and WorkManager completed successfully. Screenshot evidence was supplied.
+- **22:00 day wrap-up:** the user received and confirmed the exact content. Title: `A quick Momentum check-in`. Body: `You have 2 tasks left. Review them and plan tomorrow`. Do not claim this was generated by the new execution-observability build unless installed-build identity and execution evidence establish that fact.
+
+The user later confirmed installing the latest debug build containing execution observability, but natural reminder delivery on that build has not yet been validated. The next agent must inspect natural executions rather than trigger artificial jobs or change settings.
 
 ## Product decisions to preserve
 
 - Do not add Planned Time. Plan Date is a day, not a time; Due Date is independent.
 - Reminders are globally off by default. Explicit opt-in is required; the four default windows are enabled.
 - Quiet hours default on, 23:00–08:00 local time. No notification if permission, app notification settings, or the check-in channel blocks delivery.
-- A check-in is only an opportunity. Require at least one eligible pending task planned for that local day. Completed, archived, and soft-deleted tasks do not qualify.
+- A check-in is only an opportunity. Require at least one pending task that is not archived or soft-deleted and is either unplanned or planned for today/earlier. Future-planned, completed, archived, and soft-deleted tasks do not qualify.
 - Never modify tasks or Goals automatically. Notification content must not expose private task details.
-- Deduplicate by local civil date and stable window ID. No catch-up after expiry. A disabled window may be recorded as suppressed when evaluated; global reminders off means no ledger claim.
+- Deduplicate by local civil date and stable window ID. Catch-up preserves the original scheduled instant/expiry and uses a separate bounded deadline; do not retry an ambiguous platform submission. A disabled window may be recorded as suppressed when evaluated; global reminders off means no ledger claim.
 - A time change to a window after that local day’s decision takes effect on the next local date. Do not overwrite that day’s decision or extend an already-running opportunity’s original expiry.
 - Use IANA timezones, UTC instants, separate local date keys, and the DST gap/repeated-time policy described above.
-- Retry only known-safe failures within the immutable opportunity expiry and durable limit. Never blindly retry ambiguous persistence or delivery outcomes.
+- Retry only known-safe failures within the approved catch-up deadline and durable limit. Never blindly retry ambiguous persistence or delivery outcomes.
 - WorkManager remains best-effort. Do not add exact alarms without an explicit product decision.
 - Preserve completed-task immutability, append-only task/Goal history, archive behavior, and existing Goal/task assignment rules.
 
 ## Git checkpoint objective and protected file
 
-- The checkpoint task began on branch `main` at base HEAD `2aad5ae9abd6c205c7594588418f163a05b68fa0`, with no staged changes. Recheck live Git state before acting; this recorded starting point is not a substitute for that check.
+- The original checkpoint task began on branch `main` at base HEAD `2aad5ae9abd6c205c7594588418f163a05b68fa0`, with no staged changes. The live checkout has since moved to the `feature/alarmmanager-reminders` branch and must be rechecked before acting.
 - The requested checkpoint commit is `checkpoint: phase 7 notifications before alarmmanager migration`. It includes reviewed Phase 7 implementation, tests, Android configuration, and these corrected docs.
 - `test/app/theme_behavior_test.dart` was modified before the reminder work and is explicitly protected: do not edit, format, restore, stage, or commit it. It must remain modified and uncommitted.
-- After successful verification and staged-diff review, create `feature/alarmmanager-reminders` from the checkpoint, without overwriting an existing branch. AlarmManager migration is planned only for that branch and has not started.
+- WorkManager remains the primary reminder scheduler. AlarmManager migration is deferred and is not required by the current delivery evidence; no migration has started. Reconsider only if broader reliability results or product timing requirements justify it.
 - Do not push. Do not amend or rewrite history, and do not use destructive Git commands (`reset`, `clean`, broad `restore`, or equivalent).
 
 ## Tests and known gaps
 
 Reminder tests are under `test/features/reminders/` and include decision engine, ledger, coordinator, foreground lifecycle, WorkManager scheduler/worker, notification capability service, IANA/DST behavior, and Drift repository/attempt persistence. Database migration coverage is in `test/core/database/migration_smoke_test.dart`. A portable file-backed two-connection repository test exists.
 
-The current 137-test reminder run and emulator plugin-registration result are recorded in [Phase 7 Device QA](./PHASE_7_DEVICE_QA.md). The physical background smoke test passed as reported, but the complete natural reminder path and Phase 7 acceptance remain unverified. See the device QA record and [Copilot Continuation](./PHASE_7_COPILOT_CONTINUATION.md) for remaining steps.
+The current 137-test reminder run, emulator plugin-registration result, and one successful natural reminder delivery are recorded in [Phase 7 Device QA](./PHASE_7_DEVICE_QA.md). Repeated natural-delivery reliability and final Phase 7 release acceptance remain outstanding. See the device QA record and [Copilot Continuation](./PHASE_7_COPILOT_CONTINUATION.md) for remaining steps.
+
+## Approved reminder-reliability update
+
+The OnePlus investigation recorded a natural `afternoon_progress` miss on
+2026-12-22: WorkManager entered the worker at 14:20:43 and again at 14:20:46,
+after the original 14:15 expiry. Dependencies initialized and the target
+validated, but both reservations returned expired before eligibility or
+notification submission. The worker result was SUCCESS; that did not mean a
+notification was delivered. The retained WorkSpec was unavailable, so its
+native run-attempt count and the cause of the delay are unknown. See
+[Phase 7 Device QA](./PHASE_7_DEVICE_QA.md) for the evidence boundary.
+
+The user approved the following semantics before implementation:
+
+- Qualify pending, non-archived, non-deleted tasks with no planned date or a
+  planned local date today/earlier. Exclude future-planned and completed tasks.
+- Preserve the original 15-minute half-open opportunity unchanged. A persisted
+  catch-up deadline is separately bounded to six hours from the original start,
+  the same local civil date, and quiet-hours start.
+- Coalesce outstanding missed windows using a durable atomic owner and original
+  per-window identities. Recheck current preferences, task eligibility, local
+  date, notification capability, and quiet hours immediately before submission.
+- Never blindly retry an ambiguous platform submission. WorkManager remains
+  best-effort; exact alarms, foreground services, and battery exemptions are
+  not part of this change.
+
+The current task eligibility authority remains
+[`ReminderDecisionEngine`](../lib/features/reminders/domain/reminder_decision_engine.dart);
+the notification layer does not define a second eligibility filter. Natural
+delivery on the updated build has not yet been revalidated on-device.

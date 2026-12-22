@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../domain/reminder_catch_up_policy.dart';
 import '../domain/reminder_check_in_record.dart';
 import '../domain/reminder_check_in_window.dart';
 import '../domain/reminder_evaluation_target.dart';
@@ -10,6 +11,7 @@ import '../domain/reminder_preferences.dart';
 import '../domain/reminder_repository.dart';
 import 'reminder_debug_trace.dart';
 import 'reminder_evaluation_coordinator.dart';
+import 'reminder_execution_diagnostics.dart';
 import 'reminder_work_attempts.dart';
 
 abstract interface class ReminderWorkReconciler {
@@ -97,12 +99,14 @@ class ReminderWorkOpportunity {
     required this.windowMinuteOfDay,
     required this.startUtc,
     required this.expiryUtc,
+    required this.catchUpUntilUtc,
   });
 
   final ReminderEvaluationTarget target;
   final int windowMinuteOfDay;
   final DateTime startUtc;
   final DateTime expiryUtc;
+  final DateTime catchUpUntilUtc;
 
   String get uniqueName =>
       'momentum.reminder.${target.localDateKey}.${target.windowId}';
@@ -118,6 +122,7 @@ class ReminderWorkSchedulePlanner {
     required IanaReminderTimezoneSnapshot timezone,
     required List<ReminderCheckInWindow> windows,
     required Set<String> alreadyEvaluatedKeys,
+    ReminderPreferences? preferences,
     bool includeExpired = false,
   }) {
     final DateTime localNow = timezone.localDateTimeAt(nowUtc.toUtc());
@@ -160,7 +165,18 @@ class ReminderWorkSchedulePlanner {
         final DateTime expiryUtc = startUtc.add(
           ReminderEvaluationCoordinator.gracePeriod,
         );
-        if (!includeExpired && !nowUtc.toUtc().isBefore(expiryUtc)) {
+        final DateTime catchUpUntilUtc = preferences == null
+            ? expiryUtc
+            : ReminderCatchUpPolicy.deadline(
+                scheduledStartUtc: startUtc,
+                preferences: preferences,
+                localDateTimeAt: timezone.localDateTimeAt,
+                resolveLocalStart: timezone.resolveLocalStart,
+              );
+        final DateTime deliveryDeadline = catchUpUntilUtc.isAfter(expiryUtc)
+            ? catchUpUntilUtc
+            : expiryUtc;
+        if (!includeExpired && !nowUtc.toUtc().isBefore(deliveryDeadline)) {
           continue;
         }
         opportunities.add(
@@ -168,10 +184,14 @@ class ReminderWorkSchedulePlanner {
             target: ReminderEvaluationTarget(
               localDateKey: localDateKey,
               windowId: window.id,
+              scheduledStartUtcMs: startUtc.millisecondsSinceEpoch,
+              originalExpiryUtcMs: expiryUtc.millisecondsSinceEpoch,
+              catchUpUntilUtcMs: catchUpUntilUtc.millisecondsSinceEpoch,
             ),
             windowMinuteOfDay: minuteOfDay,
             startUtc: startUtc,
             expiryUtc: expiryUtc,
+            catchUpUntilUtc: catchUpUntilUtc,
           ),
         );
       }
@@ -193,6 +213,7 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
     required ReminderWorkManager workManager,
     required ReminderWorkScheduleStore scheduleStore,
     required ReminderWorkAttemptStore attemptStore,
+    ReminderExecutionDiagnosticStore? diagnosticStore,
     ReminderWorkSchedulePlanner planner = const ReminderWorkSchedulePlanner(),
   }) : _reminderRepository = reminderRepository,
        _timezoneResolver = timezoneResolver,
@@ -200,6 +221,8 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
        _workManager = workManager,
        _scheduleStore = scheduleStore,
        _attemptStore = attemptStore,
+       _diagnosticStore =
+           diagnosticStore ?? const NoOpReminderExecutionDiagnosticStore(),
        _planner = planner;
 
   static const String workTaskName = 'momentum.reminder.evaluate.v1';
@@ -211,6 +234,7 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
   final ReminderWorkManager _workManager;
   final ReminderWorkScheduleStore _scheduleStore;
   final ReminderWorkAttemptStore _attemptStore;
+  final ReminderExecutionDiagnosticStore _diagnosticStore;
   final ReminderWorkSchedulePlanner _planner;
   Future<void> _reconcileTail = Future<void>.value();
 
@@ -287,6 +311,13 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
           },
         );
         await _workManager.cancelByTag(workTag);
+        for (final MapEntry<String, int> entry in previousSchedule.entries) {
+          await _recordCancellation(
+            entry.key,
+            scheduledStartUtcMs: entry.value,
+            reasonCode: 'global_opt_out',
+          );
+        }
         cancellationOperations++;
       } else {
         for (final String uniqueName in previousSchedule.keys) {
@@ -300,6 +331,11 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
               },
             );
             await _workManager.cancelByUniqueName(uniqueName);
+            await _recordCancellation(
+              uniqueName,
+              scheduledStartUtcMs: previousSchedule[uniqueName],
+              reasonCode: 'global_opt_out',
+            );
             cancellationOperations++;
           }
         }
@@ -361,6 +397,19 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
                 record.attemptCount == 0)) {
           alreadyEvaluatedKeys.add('$localDateKey|${window.id}');
         }
+        final ReminderOpportunityState? opportunityState = await _attemptStore
+            .getOpportunityState(
+              localDateKey: localDateKey,
+              windowId: window.id,
+            );
+        if (opportunityState == ReminderOpportunityState.platformAccepted ||
+            opportunityState == ReminderOpportunityState.submissionFailed ||
+            opportunityState == ReminderOpportunityState.outcomeUnknown ||
+            opportunityState == ReminderOpportunityState.permanentlySkipped ||
+            opportunityState == ReminderOpportunityState.expired ||
+            opportunityState == ReminderOpportunityState.superseded) {
+          alreadyEvaluatedKeys.add('$localDateKey|${window.id}');
+        }
       }
     }
 
@@ -369,6 +418,7 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
       timezone: timezone,
       windows: settings.windows,
       alreadyEvaluatedKeys: alreadyEvaluatedKeys,
+      preferences: settings.preferences,
       includeExpired: true,
     );
     final List<ReminderWorkOpportunity> opportunities =
@@ -380,25 +430,51 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
             windowId: proposed.target.windowId,
             scheduledStartUtcMs: proposed.startUtc.millisecondsSinceEpoch,
             originalExpiryUtcMs: proposed.expiryUtc.millisecondsSinceEpoch,
+            catchUpUntilUtcMs: proposed.catchUpUntilUtc.millisecondsSinceEpoch,
             nowUtcMs: nowUtc.millisecondsSinceEpoch,
           );
-      if (nowUtc.millisecondsSinceEpoch >= prepared.originalExpiryUtcMs) {
+      final int effectiveDeadlineUtcMs = prepared.effectiveCatchUpUntilUtcMs;
+      final ReminderWorkOpportunity preparedOpportunity =
+          ReminderWorkOpportunity(
+            target: ReminderEvaluationTarget(
+              localDateKey: prepared.localDateKey,
+              windowId: prepared.windowId,
+              scheduledStartUtcMs: prepared.scheduledStartUtcMs,
+              originalExpiryUtcMs: prepared.originalExpiryUtcMs,
+              catchUpUntilUtcMs: prepared.catchUpUntilUtcMs,
+            ),
+            windowMinuteOfDay: proposed.windowMinuteOfDay,
+            startUtc: DateTime.fromMillisecondsSinceEpoch(
+              prepared.scheduledStartUtcMs,
+              isUtc: true,
+            ),
+            expiryUtc: DateTime.fromMillisecondsSinceEpoch(
+              prepared.originalExpiryUtcMs,
+              isUtc: true,
+            ),
+            catchUpUntilUtc: DateTime.fromMillisecondsSinceEpoch(
+              prepared.catchUpUntilUtcMs ?? prepared.originalExpiryUtcMs,
+              isUtc: true,
+            ),
+          );
+      if (nowUtc.millisecondsSinceEpoch >= effectiveDeadlineUtcMs) {
+        final ReminderWorkAttemptReservation reservation = await _attemptStore
+            .reserveExecution(
+              target: prepared,
+              nowUtcMs: nowUtc.millisecondsSinceEpoch,
+            );
+        if (reservation.status ==
+            ReminderWorkAttemptReservationStatus.expired) {
+          await _recordScheduleEvent(
+            preparedOpportunity,
+            ReminderExecutionDiagnosticType.deliverySkipped,
+            outcomeCode: 'expired',
+            reasonCode: 'catch_up_deadline_elapsed',
+          );
+        }
         continue;
       }
-      opportunities.add(
-        ReminderWorkOpportunity(
-          target: proposed.target,
-          windowMinuteOfDay: proposed.windowMinuteOfDay,
-          startUtc: DateTime.fromMillisecondsSinceEpoch(
-            prepared.scheduledStartUtcMs,
-            isUtc: true,
-          ),
-          expiryUtc: DateTime.fromMillisecondsSinceEpoch(
-            prepared.originalExpiryUtcMs,
-            isUtc: true,
-          ),
-        ),
-      );
+      opportunities.add(preparedOpportunity);
     }
     final Map<String, int> desiredSchedule = <String, int>{
       for (final ReminderWorkOpportunity opportunity in opportunities)
@@ -417,6 +493,11 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
           },
         );
         await _workManager.cancelByUniqueName(oldName);
+        await _recordCancellation(
+          oldName,
+          scheduledStartUtcMs: previousSchedule[oldName],
+          reasonCode: 'not_in_desired_schedule',
+        );
         cancellationOperations++;
       }
     }
@@ -431,13 +512,23 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
       final bool existingWorkIsActive =
           workInfo?.state == ReminderWorkState.scheduled ||
           workInfo?.state == ReminderWorkState.running;
-      if (existingWorkIsActive && previousStartUtcMs == resolvedStartUtcMs) {
+      if (workInfo != null &&
+          existingWorkIsActive &&
+          previousStartUtcMs == resolvedStartUtcMs &&
+          workInfo.state == ReminderWorkState.running &&
+          opportunity.uniqueName == runningUniqueName) {
         preservedJobs++;
+        await _recordScheduleEvent(
+          opportunity,
+          ReminderExecutionDiagnosticType.workScheduled,
+          outcomeCode: 'preserved',
+          reasonCode: workInfo.state.name,
+        );
         reminderDebugTrace(
           'work_preserved',
           fields: <String, Object?>{
             'uniqueName': opportunity.uniqueName,
-            'state': workInfo!.state.name,
+            'state': workInfo.state.name,
             'scheduledStartUnchanged': true,
           },
         );
@@ -459,18 +550,37 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
               : untilStart.inMilliseconds,
         },
       );
-      await _workManager.registerOneOffTask(
-        uniqueName: opportunity.uniqueName,
-        taskName: workTaskName,
-        inputData: <String, Object>{
-          'localDateKey': opportunity.target.localDateKey,
-          'windowId': opportunity.target.windowId,
-          'scheduledStartUtcMs': opportunity.startUtc.millisecondsSinceEpoch,
-          'originalExpiryUtcMs': opportunity.expiryUtc.millisecondsSinceEpoch,
-        },
-        initialDelay: untilStart.isNegative ? Duration.zero : untilStart,
-        conflictPolicy: conflictPolicy,
-        tag: workTag,
+      try {
+        await _workManager.registerOneOffTask(
+          uniqueName: opportunity.uniqueName,
+          taskName: workTaskName,
+          inputData: <String, Object>{
+            'localDateKey': opportunity.target.localDateKey,
+            'windowId': opportunity.target.windowId,
+            'scheduledStartUtcMs': opportunity.startUtc.millisecondsSinceEpoch,
+            'originalExpiryUtcMs': opportunity.expiryUtc.millisecondsSinceEpoch,
+            'catchUpUntilUtcMs':
+                opportunity.catchUpUntilUtc.millisecondsSinceEpoch,
+          },
+          initialDelay: untilStart.isNegative ? Duration.zero : untilStart,
+          conflictPolicy: conflictPolicy,
+          tag: workTag,
+        );
+      } catch (error) {
+        await _recordScheduleEvent(
+          opportunity,
+          ReminderExecutionDiagnosticType.workScheduleFailed,
+          outcomeCode: 'failed',
+          reasonCode: conflictPolicy.name,
+          errorType: error.runtimeType.toString(),
+        );
+        rethrow;
+      }
+      await _recordScheduleEvent(
+        opportunity,
+        ReminderExecutionDiagnosticType.workScheduled,
+        outcomeCode: 'enqueued',
+        reasonCode: conflictPolicy.name,
       );
       enqueueOperations++;
     }
@@ -485,6 +595,57 @@ class ReminderWorkScheduler implements ReminderWorkReconciler {
         'enqueueOperations': enqueueOperations,
         'preservedJobs': preservedJobs,
       },
+    );
+  }
+
+  Future<void> _recordScheduleEvent(
+    ReminderWorkOpportunity opportunity,
+    ReminderExecutionDiagnosticType type, {
+    required String outcomeCode,
+    required String reasonCode,
+    String? errorType,
+  }) async {
+    if (_diagnosticStore is NoOpReminderExecutionDiagnosticStore) return;
+    await recordReminderExecutionDiagnosticSafely(
+      _diagnosticStore,
+      ReminderExecutionDiagnosticEvent(
+        type: type,
+        opportunityKey: opportunity.uniqueName,
+        occurredAtUtc: _clock.now().toUtc(),
+        localDateKey: opportunity.target.localDateKey,
+        windowId: opportunity.target.windowId,
+        scheduledStartUtcMs: opportunity.startUtc.millisecondsSinceEpoch,
+        originalExpiryUtcMs: opportunity.expiryUtc.millisecondsSinceEpoch,
+        catchUpUntilUtcMs: opportunity.catchUpUntilUtc.millisecondsSinceEpoch,
+        outcomeCode: outcomeCode,
+        reasonCode: reasonCode,
+        errorType: errorType,
+      ),
+    );
+  }
+
+  Future<void> _recordCancellation(
+    String uniqueName, {
+    required int? scheduledStartUtcMs,
+    required String reasonCode,
+  }) async {
+    if (_diagnosticStore is NoOpReminderExecutionDiagnosticStore) return;
+    final List<String> parts = uniqueName.split('.');
+    if (parts.length != 4 || parts[0] != 'momentum' || parts[1] != 'reminder') {
+      return;
+    }
+    await recordReminderExecutionDiagnosticSafely(
+      _diagnosticStore,
+      ReminderExecutionDiagnosticEvent(
+        type: ReminderExecutionDiagnosticType.workCancelled,
+        opportunityKey: uniqueName,
+        occurredAtUtc: _clock.now().toUtc(),
+        localDateKey: parts[2],
+        windowId: parts[3],
+        scheduledStartUtcMs: scheduledStartUtcMs,
+        outcomeCode: 'cancel_api_completed',
+        reasonCode: reasonCode,
+      ),
     );
   }
 }

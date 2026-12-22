@@ -327,6 +327,7 @@ class _CommitThenThrowReminderRepository extends DriftReminderRepository {
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     int? opportunityExpiryUtcMs,
+    int? catchUpUntilUtcMs,
     required ReminderDecisionReason decisionCode,
   }) async {
     claimCalls++;
@@ -336,6 +337,7 @@ class _CommitThenThrowReminderRepository extends DriftReminderRepository {
       windowMinuteOfDay: windowMinuteOfDay,
       evaluatedAtUtcMs: evaluatedAtUtcMs,
       opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+      catchUpUntilUtcMs: catchUpUntilUtcMs,
       decisionCode: decisionCode,
     );
     throw StateError('commit response was lost');

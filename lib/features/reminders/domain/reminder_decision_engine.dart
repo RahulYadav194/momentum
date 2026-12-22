@@ -22,14 +22,14 @@ class ReminderDecisionEngine {
     for (final Task task in tasks) {
       if (task.isArchived || task.deletedAt != null) continue;
 
-      final DateTime? plannedDate = task.plannedDate;
-      if (plannedDate == null || !_isSameLocalDate(plannedDate, now)) {
-        continue;
-      }
-
       if (task.status == TaskStatus.pending) {
-        eligiblePendingTaskCount++;
-      } else if (task.status == TaskStatus.completed) {
+        final DateTime? plannedDate = task.plannedDate;
+        if (plannedDate == null || !_isAfterLocalDate(plannedDate, now)) {
+          eligiblePendingTaskCount++;
+        }
+      } else if (task.status == TaskStatus.completed &&
+          task.plannedDate != null &&
+          !_isAfterLocalDate(task.plannedDate!, now)) {
         completedTaskCount++;
       }
     }
@@ -57,11 +57,15 @@ class ReminderDecisionEngine {
     );
   }
 
-  bool _isSameLocalDate(DateTime first, DateTime second) {
+  bool _isAfterLocalDate(DateTime first, DateTime second) {
     final DateTime localFirst = first.toLocal();
     final DateTime localSecond = second.toLocal();
-    return localFirst.year == localSecond.year &&
-        localFirst.month == localSecond.month &&
-        localFirst.day == localSecond.day;
+    if (localFirst.year != localSecond.year) {
+      return localFirst.year > localSecond.year;
+    }
+    if (localFirst.month != localSecond.month) {
+      return localFirst.month > localSecond.month;
+    }
+    return localFirst.day > localSecond.day;
   }
 }

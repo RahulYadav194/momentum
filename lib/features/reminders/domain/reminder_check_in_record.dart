@@ -29,6 +29,7 @@ class ReminderCheckInRecord {
     required this.windowMinuteOfDay,
     required this.evaluatedAtUtcMs,
     this.opportunityExpiryUtcMs,
+    this.catchUpUntilUtcMs,
     required this.decisionCode,
     required this.state,
     required this.attemptCount,
@@ -56,11 +57,36 @@ class ReminderCheckInRecord {
       throw RangeError.range(windowMinuteOfDay, 0, 1439, 'windowMinuteOfDay');
     }
     final int? expiryUtcMs = opportunityExpiryUtcMs;
-    if (expiryUtcMs != null && expiryUtcMs <= evaluatedAtUtcMs) {
+    final int? catchUpUntilUtcMs = this.catchUpUntilUtcMs;
+    if (catchUpUntilUtcMs != null && expiryUtcMs == null) {
       throw ArgumentError.value(
-        expiryUtcMs,
+        catchUpUntilUtcMs,
+        'catchUpUntilUtcMs',
+        'Requires the immutable original opportunity expiry.',
+      );
+    }
+    if (catchUpUntilUtcMs != null) {
+      final int scheduledStartUtcMs =
+          expiryUtcMs! - const Duration(minutes: 15).inMilliseconds;
+      if (catchUpUntilUtcMs < scheduledStartUtcMs ||
+          catchUpUntilUtcMs - scheduledStartUtcMs >
+              const Duration(hours: 6).inMilliseconds) {
+        throw ArgumentError.value(
+          catchUpUntilUtcMs,
+          'catchUpUntilUtcMs',
+          'Must be within six hours of the scheduled start.',
+        );
+      }
+    }
+    final int effectiveExpiryUtcMs =
+        catchUpUntilUtcMs != null && catchUpUntilUtcMs > expiryUtcMs!
+        ? catchUpUntilUtcMs
+        : expiryUtcMs ?? evaluatedAtUtcMs;
+    if (expiryUtcMs != null && effectiveExpiryUtcMs <= evaluatedAtUtcMs) {
+      throw ArgumentError.value(
+        effectiveExpiryUtcMs,
         'opportunityExpiryUtcMs',
-        'Must be after the evaluation instant.',
+        'The delivery deadline must be after the evaluation instant.',
       );
     }
     if (attemptCount < 0) {
@@ -74,6 +100,7 @@ class ReminderCheckInRecord {
   final int windowMinuteOfDay;
   final int evaluatedAtUtcMs;
   final int? opportunityExpiryUtcMs;
+  final int? catchUpUntilUtcMs;
   final ReminderDecisionReason? decisionCode;
   final ReminderCheckInState state;
   final int attemptCount;
@@ -87,6 +114,7 @@ class ReminderCheckInRecord {
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     int? opportunityExpiryUtcMs,
+    int? catchUpUntilUtcMs,
   }) {
     return ReminderCheckInRecord(
       localDateKey: localDateKey,
@@ -94,6 +122,7 @@ class ReminderCheckInRecord {
       windowMinuteOfDay: windowMinuteOfDay,
       evaluatedAtUtcMs: evaluatedAtUtcMs,
       opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+      catchUpUntilUtcMs: catchUpUntilUtcMs,
       decisionCode: null,
       state: ReminderCheckInState.ready,
       attemptCount: 0,
@@ -160,6 +189,7 @@ class ReminderCheckInRecord {
           windowMinuteOfDay == other.windowMinuteOfDay &&
           evaluatedAtUtcMs == other.evaluatedAtUtcMs &&
           opportunityExpiryUtcMs == other.opportunityExpiryUtcMs &&
+          catchUpUntilUtcMs == other.catchUpUntilUtcMs &&
           decisionCode == other.decisionCode &&
           state == other.state &&
           attemptCount == other.attemptCount &&
@@ -174,6 +204,7 @@ class ReminderCheckInRecord {
     windowMinuteOfDay,
     evaluatedAtUtcMs,
     opportunityExpiryUtcMs,
+    catchUpUntilUtcMs,
     decisionCode,
     state,
     attemptCount,

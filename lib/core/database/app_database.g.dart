@@ -3442,6 +3442,17 @@ class $ReminderCheckInRecordsTable extends ReminderCheckInRecords
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _catchUpUntilUtcMsMeta = const VerificationMeta(
+    'catchUpUntilUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> catchUpUntilUtcMs = GeneratedColumn<int>(
+    'catch_up_until_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _decisionCodeMeta = const VerificationMeta(
     'decisionCode',
   );
@@ -3512,6 +3523,7 @@ class $ReminderCheckInRecordsTable extends ReminderCheckInRecords
     windowMinuteOfDay,
     evaluatedAtUtcMs,
     opportunityExpiryUtcMs,
+    catchUpUntilUtcMs,
     decisionCode,
     state,
     attemptCount,
@@ -3578,6 +3590,15 @@ class $ReminderCheckInRecordsTable extends ReminderCheckInRecords
         opportunityExpiryUtcMs.isAcceptableOrUnknown(
           data['opportunity_expiry_utc_ms']!,
           _opportunityExpiryUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('catch_up_until_utc_ms')) {
+      context.handle(
+        _catchUpUntilUtcMsMeta,
+        catchUpUntilUtcMs.isAcceptableOrUnknown(
+          data['catch_up_until_utc_ms']!,
+          _catchUpUntilUtcMsMeta,
         ),
       );
     }
@@ -3665,6 +3686,10 @@ class $ReminderCheckInRecordsTable extends ReminderCheckInRecords
         DriftSqlType.int,
         data['${effectivePrefix}opportunity_expiry_utc_ms'],
       ),
+      catchUpUntilUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}catch_up_until_utc_ms'],
+      ),
       decisionCode: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}decision_code'],
@@ -3705,6 +3730,7 @@ class ReminderCheckInRecord extends DataClass
   final int windowMinuteOfDay;
   final int evaluatedAtUtcMs;
   final int? opportunityExpiryUtcMs;
+  final int? catchUpUntilUtcMs;
   final String? decisionCode;
   final String state;
   final int attemptCount;
@@ -3717,6 +3743,7 @@ class ReminderCheckInRecord extends DataClass
     required this.windowMinuteOfDay,
     required this.evaluatedAtUtcMs,
     this.opportunityExpiryUtcMs,
+    this.catchUpUntilUtcMs,
     this.decisionCode,
     required this.state,
     required this.attemptCount,
@@ -3733,6 +3760,9 @@ class ReminderCheckInRecord extends DataClass
     map['evaluated_at_utc_ms'] = Variable<int>(evaluatedAtUtcMs);
     if (!nullToAbsent || opportunityExpiryUtcMs != null) {
       map['opportunity_expiry_utc_ms'] = Variable<int>(opportunityExpiryUtcMs);
+    }
+    if (!nullToAbsent || catchUpUntilUtcMs != null) {
+      map['catch_up_until_utc_ms'] = Variable<int>(catchUpUntilUtcMs);
     }
     if (!nullToAbsent || decisionCode != null) {
       map['decision_code'] = Variable<String>(decisionCode);
@@ -3762,6 +3792,9 @@ class ReminderCheckInRecord extends DataClass
       opportunityExpiryUtcMs: opportunityExpiryUtcMs == null && nullToAbsent
           ? const Value.absent()
           : Value(opportunityExpiryUtcMs),
+      catchUpUntilUtcMs: catchUpUntilUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(catchUpUntilUtcMs),
       decisionCode: decisionCode == null && nullToAbsent
           ? const Value.absent()
           : Value(decisionCode),
@@ -3792,6 +3825,7 @@ class ReminderCheckInRecord extends DataClass
       opportunityExpiryUtcMs: serializer.fromJson<int?>(
         json['opportunityExpiryUtcMs'],
       ),
+      catchUpUntilUtcMs: serializer.fromJson<int?>(json['catchUpUntilUtcMs']),
       decisionCode: serializer.fromJson<String?>(json['decisionCode']),
       state: serializer.fromJson<String>(json['state']),
       attemptCount: serializer.fromJson<int>(json['attemptCount']),
@@ -3811,6 +3845,7 @@ class ReminderCheckInRecord extends DataClass
       'windowMinuteOfDay': serializer.toJson<int>(windowMinuteOfDay),
       'evaluatedAtUtcMs': serializer.toJson<int>(evaluatedAtUtcMs),
       'opportunityExpiryUtcMs': serializer.toJson<int?>(opportunityExpiryUtcMs),
+      'catchUpUntilUtcMs': serializer.toJson<int?>(catchUpUntilUtcMs),
       'decisionCode': serializer.toJson<String?>(decisionCode),
       'state': serializer.toJson<String>(state),
       'attemptCount': serializer.toJson<int>(attemptCount),
@@ -3828,6 +3863,7 @@ class ReminderCheckInRecord extends DataClass
     int? windowMinuteOfDay,
     int? evaluatedAtUtcMs,
     Value<int?> opportunityExpiryUtcMs = const Value.absent(),
+    Value<int?> catchUpUntilUtcMs = const Value.absent(),
     Value<String?> decisionCode = const Value.absent(),
     String? state,
     int? attemptCount,
@@ -3842,6 +3878,9 @@ class ReminderCheckInRecord extends DataClass
     opportunityExpiryUtcMs: opportunityExpiryUtcMs.present
         ? opportunityExpiryUtcMs.value
         : this.opportunityExpiryUtcMs,
+    catchUpUntilUtcMs: catchUpUntilUtcMs.present
+        ? catchUpUntilUtcMs.value
+        : this.catchUpUntilUtcMs,
     decisionCode: decisionCode.present ? decisionCode.value : this.decisionCode,
     state: state ?? this.state,
     attemptCount: attemptCount ?? this.attemptCount,
@@ -3872,6 +3911,9 @@ class ReminderCheckInRecord extends DataClass
       opportunityExpiryUtcMs: data.opportunityExpiryUtcMs.present
           ? data.opportunityExpiryUtcMs.value
           : this.opportunityExpiryUtcMs,
+      catchUpUntilUtcMs: data.catchUpUntilUtcMs.present
+          ? data.catchUpUntilUtcMs.value
+          : this.catchUpUntilUtcMs,
       decisionCode: data.decisionCode.present
           ? data.decisionCode.value
           : this.decisionCode,
@@ -3899,6 +3941,7 @@ class ReminderCheckInRecord extends DataClass
           ..write('windowMinuteOfDay: $windowMinuteOfDay, ')
           ..write('evaluatedAtUtcMs: $evaluatedAtUtcMs, ')
           ..write('opportunityExpiryUtcMs: $opportunityExpiryUtcMs, ')
+          ..write('catchUpUntilUtcMs: $catchUpUntilUtcMs, ')
           ..write('decisionCode: $decisionCode, ')
           ..write('state: $state, ')
           ..write('attemptCount: $attemptCount, ')
@@ -3916,6 +3959,7 @@ class ReminderCheckInRecord extends DataClass
     windowMinuteOfDay,
     evaluatedAtUtcMs,
     opportunityExpiryUtcMs,
+    catchUpUntilUtcMs,
     decisionCode,
     state,
     attemptCount,
@@ -3932,6 +3976,7 @@ class ReminderCheckInRecord extends DataClass
           other.windowMinuteOfDay == this.windowMinuteOfDay &&
           other.evaluatedAtUtcMs == this.evaluatedAtUtcMs &&
           other.opportunityExpiryUtcMs == this.opportunityExpiryUtcMs &&
+          other.catchUpUntilUtcMs == this.catchUpUntilUtcMs &&
           other.decisionCode == this.decisionCode &&
           other.state == this.state &&
           other.attemptCount == this.attemptCount &&
@@ -3947,6 +3992,7 @@ class ReminderCheckInRecordsCompanion
   final Value<int> windowMinuteOfDay;
   final Value<int> evaluatedAtUtcMs;
   final Value<int?> opportunityExpiryUtcMs;
+  final Value<int?> catchUpUntilUtcMs;
   final Value<String?> decisionCode;
   final Value<String> state;
   final Value<int> attemptCount;
@@ -3960,6 +4006,7 @@ class ReminderCheckInRecordsCompanion
     this.windowMinuteOfDay = const Value.absent(),
     this.evaluatedAtUtcMs = const Value.absent(),
     this.opportunityExpiryUtcMs = const Value.absent(),
+    this.catchUpUntilUtcMs = const Value.absent(),
     this.decisionCode = const Value.absent(),
     this.state = const Value.absent(),
     this.attemptCount = const Value.absent(),
@@ -3974,6 +4021,7 @@ class ReminderCheckInRecordsCompanion
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     this.opportunityExpiryUtcMs = const Value.absent(),
+    this.catchUpUntilUtcMs = const Value.absent(),
     this.decisionCode = const Value.absent(),
     required String state,
     required int attemptCount,
@@ -3993,6 +4041,7 @@ class ReminderCheckInRecordsCompanion
     Expression<int>? windowMinuteOfDay,
     Expression<int>? evaluatedAtUtcMs,
     Expression<int>? opportunityExpiryUtcMs,
+    Expression<int>? catchUpUntilUtcMs,
     Expression<String>? decisionCode,
     Expression<String>? state,
     Expression<int>? attemptCount,
@@ -4008,6 +4057,7 @@ class ReminderCheckInRecordsCompanion
       if (evaluatedAtUtcMs != null) 'evaluated_at_utc_ms': evaluatedAtUtcMs,
       if (opportunityExpiryUtcMs != null)
         'opportunity_expiry_utc_ms': opportunityExpiryUtcMs,
+      if (catchUpUntilUtcMs != null) 'catch_up_until_utc_ms': catchUpUntilUtcMs,
       if (decisionCode != null) 'decision_code': decisionCode,
       if (state != null) 'state': state,
       if (attemptCount != null) 'attempt_count': attemptCount,
@@ -4026,6 +4076,7 @@ class ReminderCheckInRecordsCompanion
     Value<int>? windowMinuteOfDay,
     Value<int>? evaluatedAtUtcMs,
     Value<int?>? opportunityExpiryUtcMs,
+    Value<int?>? catchUpUntilUtcMs,
     Value<String?>? decisionCode,
     Value<String>? state,
     Value<int>? attemptCount,
@@ -4041,6 +4092,7 @@ class ReminderCheckInRecordsCompanion
       evaluatedAtUtcMs: evaluatedAtUtcMs ?? this.evaluatedAtUtcMs,
       opportunityExpiryUtcMs:
           opportunityExpiryUtcMs ?? this.opportunityExpiryUtcMs,
+      catchUpUntilUtcMs: catchUpUntilUtcMs ?? this.catchUpUntilUtcMs,
       decisionCode: decisionCode ?? this.decisionCode,
       state: state ?? this.state,
       attemptCount: attemptCount ?? this.attemptCount,
@@ -4071,6 +4123,9 @@ class ReminderCheckInRecordsCompanion
       map['opportunity_expiry_utc_ms'] = Variable<int>(
         opportunityExpiryUtcMs.value,
       );
+    }
+    if (catchUpUntilUtcMs.present) {
+      map['catch_up_until_utc_ms'] = Variable<int>(catchUpUntilUtcMs.value);
     }
     if (decisionCode.present) {
       map['decision_code'] = Variable<String>(decisionCode.value);
@@ -4106,6 +4161,7 @@ class ReminderCheckInRecordsCompanion
           ..write('windowMinuteOfDay: $windowMinuteOfDay, ')
           ..write('evaluatedAtUtcMs: $evaluatedAtUtcMs, ')
           ..write('opportunityExpiryUtcMs: $opportunityExpiryUtcMs, ')
+          ..write('catchUpUntilUtcMs: $catchUpUntilUtcMs, ')
           ..write('decisionCode: $decisionCode, ')
           ..write('state: $state, ')
           ..write('attemptCount: $attemptCount, ')
@@ -4166,6 +4222,17 @@ class $ReminderWorkAttemptsTable extends ReminderWorkAttempts
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _catchUpUntilUtcMsMeta = const VerificationMeta(
+    'catchUpUntilUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> catchUpUntilUtcMs = GeneratedColumn<int>(
+    'catch_up_until_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _attemptCountMeta = const VerificationMeta(
     'attemptCount',
   );
@@ -4177,6 +4244,29 @@ class $ReminderWorkAttemptsTable extends ReminderWorkAttempts
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _opportunityStateMeta = const VerificationMeta(
+    'opportunityState',
+  );
+  @override
+  late final GeneratedColumn<String> opportunityState = GeneratedColumn<String>(
+    'opportunity_state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('pending'),
+  );
+  static const VerificationMeta _coalescedIntoWindowIdMeta =
+      const VerificationMeta('coalescedIntoWindowId');
+  @override
+  late final GeneratedColumn<String> coalescedIntoWindowId =
+      GeneratedColumn<String>(
+        'coalesced_into_window_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _inProgressMeta = const VerificationMeta(
     'inProgress',
   );
@@ -4230,7 +4320,10 @@ class $ReminderWorkAttemptsTable extends ReminderWorkAttempts
     windowId,
     scheduledStartUtcMs,
     originalExpiryUtcMs,
+    catchUpUntilUtcMs,
     attemptCount,
+    opportunityState,
+    coalescedIntoWindowId,
     inProgress,
     ownerProcessId,
     leaseUntilUtcMs,
@@ -4289,6 +4382,15 @@ class $ReminderWorkAttemptsTable extends ReminderWorkAttempts
     } else if (isInserting) {
       context.missing(_originalExpiryUtcMsMeta);
     }
+    if (data.containsKey('catch_up_until_utc_ms')) {
+      context.handle(
+        _catchUpUntilUtcMsMeta,
+        catchUpUntilUtcMs.isAcceptableOrUnknown(
+          data['catch_up_until_utc_ms']!,
+          _catchUpUntilUtcMsMeta,
+        ),
+      );
+    }
     if (data.containsKey('attempt_count')) {
       context.handle(
         _attemptCountMeta,
@@ -4299,6 +4401,24 @@ class $ReminderWorkAttemptsTable extends ReminderWorkAttempts
       );
     } else if (isInserting) {
       context.missing(_attemptCountMeta);
+    }
+    if (data.containsKey('opportunity_state')) {
+      context.handle(
+        _opportunityStateMeta,
+        opportunityState.isAcceptableOrUnknown(
+          data['opportunity_state']!,
+          _opportunityStateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('coalesced_into_window_id')) {
+      context.handle(
+        _coalescedIntoWindowIdMeta,
+        coalescedIntoWindowId.isAcceptableOrUnknown(
+          data['coalesced_into_window_id']!,
+          _coalescedIntoWindowIdMeta,
+        ),
+      );
     }
     if (data.containsKey('in_progress')) {
       context.handle(
@@ -4362,10 +4482,22 @@ class $ReminderWorkAttemptsTable extends ReminderWorkAttempts
         DriftSqlType.int,
         data['${effectivePrefix}original_expiry_utc_ms'],
       )!,
+      catchUpUntilUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}catch_up_until_utc_ms'],
+      ),
       attemptCount: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}attempt_count'],
       )!,
+      opportunityState: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}opportunity_state'],
+      )!,
+      coalescedIntoWindowId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}coalesced_into_window_id'],
+      ),
       inProgress: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}in_progress'],
@@ -4397,7 +4529,10 @@ class ReminderWorkAttempt extends DataClass
   final String windowId;
   final int scheduledStartUtcMs;
   final int originalExpiryUtcMs;
+  final int? catchUpUntilUtcMs;
   final int attemptCount;
+  final String opportunityState;
+  final String? coalescedIntoWindowId;
   final bool inProgress;
   final int? ownerProcessId;
   final int? leaseUntilUtcMs;
@@ -4407,7 +4542,10 @@ class ReminderWorkAttempt extends DataClass
     required this.windowId,
     required this.scheduledStartUtcMs,
     required this.originalExpiryUtcMs,
+    this.catchUpUntilUtcMs,
     required this.attemptCount,
+    required this.opportunityState,
+    this.coalescedIntoWindowId,
     required this.inProgress,
     this.ownerProcessId,
     this.leaseUntilUtcMs,
@@ -4420,7 +4558,14 @@ class ReminderWorkAttempt extends DataClass
     map['window_id'] = Variable<String>(windowId);
     map['scheduled_start_utc_ms'] = Variable<int>(scheduledStartUtcMs);
     map['original_expiry_utc_ms'] = Variable<int>(originalExpiryUtcMs);
+    if (!nullToAbsent || catchUpUntilUtcMs != null) {
+      map['catch_up_until_utc_ms'] = Variable<int>(catchUpUntilUtcMs);
+    }
     map['attempt_count'] = Variable<int>(attemptCount);
+    map['opportunity_state'] = Variable<String>(opportunityState);
+    if (!nullToAbsent || coalescedIntoWindowId != null) {
+      map['coalesced_into_window_id'] = Variable<String>(coalescedIntoWindowId);
+    }
     map['in_progress'] = Variable<bool>(inProgress);
     if (!nullToAbsent || ownerProcessId != null) {
       map['owner_process_id'] = Variable<int>(ownerProcessId);
@@ -4438,7 +4583,14 @@ class ReminderWorkAttempt extends DataClass
       windowId: Value(windowId),
       scheduledStartUtcMs: Value(scheduledStartUtcMs),
       originalExpiryUtcMs: Value(originalExpiryUtcMs),
+      catchUpUntilUtcMs: catchUpUntilUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(catchUpUntilUtcMs),
       attemptCount: Value(attemptCount),
+      opportunityState: Value(opportunityState),
+      coalescedIntoWindowId: coalescedIntoWindowId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coalescedIntoWindowId),
       inProgress: Value(inProgress),
       ownerProcessId: ownerProcessId == null && nullToAbsent
           ? const Value.absent()
@@ -4464,7 +4616,12 @@ class ReminderWorkAttempt extends DataClass
       originalExpiryUtcMs: serializer.fromJson<int>(
         json['originalExpiryUtcMs'],
       ),
+      catchUpUntilUtcMs: serializer.fromJson<int?>(json['catchUpUntilUtcMs']),
       attemptCount: serializer.fromJson<int>(json['attemptCount']),
+      opportunityState: serializer.fromJson<String>(json['opportunityState']),
+      coalescedIntoWindowId: serializer.fromJson<String?>(
+        json['coalescedIntoWindowId'],
+      ),
       inProgress: serializer.fromJson<bool>(json['inProgress']),
       ownerProcessId: serializer.fromJson<int?>(json['ownerProcessId']),
       leaseUntilUtcMs: serializer.fromJson<int?>(json['leaseUntilUtcMs']),
@@ -4479,7 +4636,12 @@ class ReminderWorkAttempt extends DataClass
       'windowId': serializer.toJson<String>(windowId),
       'scheduledStartUtcMs': serializer.toJson<int>(scheduledStartUtcMs),
       'originalExpiryUtcMs': serializer.toJson<int>(originalExpiryUtcMs),
+      'catchUpUntilUtcMs': serializer.toJson<int?>(catchUpUntilUtcMs),
       'attemptCount': serializer.toJson<int>(attemptCount),
+      'opportunityState': serializer.toJson<String>(opportunityState),
+      'coalescedIntoWindowId': serializer.toJson<String?>(
+        coalescedIntoWindowId,
+      ),
       'inProgress': serializer.toJson<bool>(inProgress),
       'ownerProcessId': serializer.toJson<int?>(ownerProcessId),
       'leaseUntilUtcMs': serializer.toJson<int?>(leaseUntilUtcMs),
@@ -4492,7 +4654,10 @@ class ReminderWorkAttempt extends DataClass
     String? windowId,
     int? scheduledStartUtcMs,
     int? originalExpiryUtcMs,
+    Value<int?> catchUpUntilUtcMs = const Value.absent(),
     int? attemptCount,
+    String? opportunityState,
+    Value<String?> coalescedIntoWindowId = const Value.absent(),
     bool? inProgress,
     Value<int?> ownerProcessId = const Value.absent(),
     Value<int?> leaseUntilUtcMs = const Value.absent(),
@@ -4502,7 +4667,14 @@ class ReminderWorkAttempt extends DataClass
     windowId: windowId ?? this.windowId,
     scheduledStartUtcMs: scheduledStartUtcMs ?? this.scheduledStartUtcMs,
     originalExpiryUtcMs: originalExpiryUtcMs ?? this.originalExpiryUtcMs,
+    catchUpUntilUtcMs: catchUpUntilUtcMs.present
+        ? catchUpUntilUtcMs.value
+        : this.catchUpUntilUtcMs,
     attemptCount: attemptCount ?? this.attemptCount,
+    opportunityState: opportunityState ?? this.opportunityState,
+    coalescedIntoWindowId: coalescedIntoWindowId.present
+        ? coalescedIntoWindowId.value
+        : this.coalescedIntoWindowId,
     inProgress: inProgress ?? this.inProgress,
     ownerProcessId: ownerProcessId.present
         ? ownerProcessId.value
@@ -4524,9 +4696,18 @@ class ReminderWorkAttempt extends DataClass
       originalExpiryUtcMs: data.originalExpiryUtcMs.present
           ? data.originalExpiryUtcMs.value
           : this.originalExpiryUtcMs,
+      catchUpUntilUtcMs: data.catchUpUntilUtcMs.present
+          ? data.catchUpUntilUtcMs.value
+          : this.catchUpUntilUtcMs,
       attemptCount: data.attemptCount.present
           ? data.attemptCount.value
           : this.attemptCount,
+      opportunityState: data.opportunityState.present
+          ? data.opportunityState.value
+          : this.opportunityState,
+      coalescedIntoWindowId: data.coalescedIntoWindowId.present
+          ? data.coalescedIntoWindowId.value
+          : this.coalescedIntoWindowId,
       inProgress: data.inProgress.present
           ? data.inProgress.value
           : this.inProgress,
@@ -4549,7 +4730,10 @@ class ReminderWorkAttempt extends DataClass
           ..write('windowId: $windowId, ')
           ..write('scheduledStartUtcMs: $scheduledStartUtcMs, ')
           ..write('originalExpiryUtcMs: $originalExpiryUtcMs, ')
+          ..write('catchUpUntilUtcMs: $catchUpUntilUtcMs, ')
           ..write('attemptCount: $attemptCount, ')
+          ..write('opportunityState: $opportunityState, ')
+          ..write('coalescedIntoWindowId: $coalescedIntoWindowId, ')
           ..write('inProgress: $inProgress, ')
           ..write('ownerProcessId: $ownerProcessId, ')
           ..write('leaseUntilUtcMs: $leaseUntilUtcMs, ')
@@ -4564,7 +4748,10 @@ class ReminderWorkAttempt extends DataClass
     windowId,
     scheduledStartUtcMs,
     originalExpiryUtcMs,
+    catchUpUntilUtcMs,
     attemptCount,
+    opportunityState,
+    coalescedIntoWindowId,
     inProgress,
     ownerProcessId,
     leaseUntilUtcMs,
@@ -4578,7 +4765,10 @@ class ReminderWorkAttempt extends DataClass
           other.windowId == this.windowId &&
           other.scheduledStartUtcMs == this.scheduledStartUtcMs &&
           other.originalExpiryUtcMs == this.originalExpiryUtcMs &&
+          other.catchUpUntilUtcMs == this.catchUpUntilUtcMs &&
           other.attemptCount == this.attemptCount &&
+          other.opportunityState == this.opportunityState &&
+          other.coalescedIntoWindowId == this.coalescedIntoWindowId &&
           other.inProgress == this.inProgress &&
           other.ownerProcessId == this.ownerProcessId &&
           other.leaseUntilUtcMs == this.leaseUntilUtcMs &&
@@ -4591,7 +4781,10 @@ class ReminderWorkAttemptsCompanion
   final Value<String> windowId;
   final Value<int> scheduledStartUtcMs;
   final Value<int> originalExpiryUtcMs;
+  final Value<int?> catchUpUntilUtcMs;
   final Value<int> attemptCount;
+  final Value<String> opportunityState;
+  final Value<String?> coalescedIntoWindowId;
   final Value<bool> inProgress;
   final Value<int?> ownerProcessId;
   final Value<int?> leaseUntilUtcMs;
@@ -4602,7 +4795,10 @@ class ReminderWorkAttemptsCompanion
     this.windowId = const Value.absent(),
     this.scheduledStartUtcMs = const Value.absent(),
     this.originalExpiryUtcMs = const Value.absent(),
+    this.catchUpUntilUtcMs = const Value.absent(),
     this.attemptCount = const Value.absent(),
+    this.opportunityState = const Value.absent(),
+    this.coalescedIntoWindowId = const Value.absent(),
     this.inProgress = const Value.absent(),
     this.ownerProcessId = const Value.absent(),
     this.leaseUntilUtcMs = const Value.absent(),
@@ -4614,7 +4810,10 @@ class ReminderWorkAttemptsCompanion
     required String windowId,
     required int scheduledStartUtcMs,
     required int originalExpiryUtcMs,
+    this.catchUpUntilUtcMs = const Value.absent(),
     required int attemptCount,
+    this.opportunityState = const Value.absent(),
+    this.coalescedIntoWindowId = const Value.absent(),
     required bool inProgress,
     this.ownerProcessId = const Value.absent(),
     this.leaseUntilUtcMs = const Value.absent(),
@@ -4632,7 +4831,10 @@ class ReminderWorkAttemptsCompanion
     Expression<String>? windowId,
     Expression<int>? scheduledStartUtcMs,
     Expression<int>? originalExpiryUtcMs,
+    Expression<int>? catchUpUntilUtcMs,
     Expression<int>? attemptCount,
+    Expression<String>? opportunityState,
+    Expression<String>? coalescedIntoWindowId,
     Expression<bool>? inProgress,
     Expression<int>? ownerProcessId,
     Expression<int>? leaseUntilUtcMs,
@@ -4646,7 +4848,11 @@ class ReminderWorkAttemptsCompanion
         'scheduled_start_utc_ms': scheduledStartUtcMs,
       if (originalExpiryUtcMs != null)
         'original_expiry_utc_ms': originalExpiryUtcMs,
+      if (catchUpUntilUtcMs != null) 'catch_up_until_utc_ms': catchUpUntilUtcMs,
       if (attemptCount != null) 'attempt_count': attemptCount,
+      if (opportunityState != null) 'opportunity_state': opportunityState,
+      if (coalescedIntoWindowId != null)
+        'coalesced_into_window_id': coalescedIntoWindowId,
       if (inProgress != null) 'in_progress': inProgress,
       if (ownerProcessId != null) 'owner_process_id': ownerProcessId,
       if (leaseUntilUtcMs != null) 'lease_until_utc_ms': leaseUntilUtcMs,
@@ -4660,7 +4866,10 @@ class ReminderWorkAttemptsCompanion
     Value<String>? windowId,
     Value<int>? scheduledStartUtcMs,
     Value<int>? originalExpiryUtcMs,
+    Value<int?>? catchUpUntilUtcMs,
     Value<int>? attemptCount,
+    Value<String>? opportunityState,
+    Value<String?>? coalescedIntoWindowId,
     Value<bool>? inProgress,
     Value<int?>? ownerProcessId,
     Value<int?>? leaseUntilUtcMs,
@@ -4672,7 +4881,11 @@ class ReminderWorkAttemptsCompanion
       windowId: windowId ?? this.windowId,
       scheduledStartUtcMs: scheduledStartUtcMs ?? this.scheduledStartUtcMs,
       originalExpiryUtcMs: originalExpiryUtcMs ?? this.originalExpiryUtcMs,
+      catchUpUntilUtcMs: catchUpUntilUtcMs ?? this.catchUpUntilUtcMs,
       attemptCount: attemptCount ?? this.attemptCount,
+      opportunityState: opportunityState ?? this.opportunityState,
+      coalescedIntoWindowId:
+          coalescedIntoWindowId ?? this.coalescedIntoWindowId,
       inProgress: inProgress ?? this.inProgress,
       ownerProcessId: ownerProcessId ?? this.ownerProcessId,
       leaseUntilUtcMs: leaseUntilUtcMs ?? this.leaseUntilUtcMs,
@@ -4696,8 +4909,19 @@ class ReminderWorkAttemptsCompanion
     if (originalExpiryUtcMs.present) {
       map['original_expiry_utc_ms'] = Variable<int>(originalExpiryUtcMs.value);
     }
+    if (catchUpUntilUtcMs.present) {
+      map['catch_up_until_utc_ms'] = Variable<int>(catchUpUntilUtcMs.value);
+    }
     if (attemptCount.present) {
       map['attempt_count'] = Variable<int>(attemptCount.value);
+    }
+    if (opportunityState.present) {
+      map['opportunity_state'] = Variable<String>(opportunityState.value);
+    }
+    if (coalescedIntoWindowId.present) {
+      map['coalesced_into_window_id'] = Variable<String>(
+        coalescedIntoWindowId.value,
+      );
     }
     if (inProgress.present) {
       map['in_progress'] = Variable<bool>(inProgress.value);
@@ -4724,11 +4948,1304 @@ class ReminderWorkAttemptsCompanion
           ..write('windowId: $windowId, ')
           ..write('scheduledStartUtcMs: $scheduledStartUtcMs, ')
           ..write('originalExpiryUtcMs: $originalExpiryUtcMs, ')
+          ..write('catchUpUntilUtcMs: $catchUpUntilUtcMs, ')
           ..write('attemptCount: $attemptCount, ')
+          ..write('opportunityState: $opportunityState, ')
+          ..write('coalescedIntoWindowId: $coalescedIntoWindowId, ')
           ..write('inProgress: $inProgress, ')
           ..write('ownerProcessId: $ownerProcessId, ')
           ..write('leaseUntilUtcMs: $leaseUntilUtcMs, ')
           ..write('updatedAtUtcMs: $updatedAtUtcMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReminderExecutionEventsTable extends ReminderExecutionEvents
+    with TableInfo<$ReminderExecutionEventsTable, ReminderExecutionEvent> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReminderExecutionEventsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _eventIdMeta = const VerificationMeta(
+    'eventId',
+  );
+  @override
+  late final GeneratedColumn<String> eventId = GeneratedColumn<String>(
+    'event_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _executionIdMeta = const VerificationMeta(
+    'executionId',
+  );
+  @override
+  late final GeneratedColumn<String> executionId = GeneratedColumn<String>(
+    'execution_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _opportunityKeyMeta = const VerificationMeta(
+    'opportunityKey',
+  );
+  @override
+  late final GeneratedColumn<String> opportunityKey = GeneratedColumn<String>(
+    'opportunity_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _eventTypeMeta = const VerificationMeta(
+    'eventType',
+  );
+  @override
+  late final GeneratedColumn<String> eventType = GeneratedColumn<String>(
+    'event_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurredAtUtcMsMeta = const VerificationMeta(
+    'occurredAtUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> occurredAtUtcMs = GeneratedColumn<int>(
+    'occurred_at_utc_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _localDateKeyMeta = const VerificationMeta(
+    'localDateKey',
+  );
+  @override
+  late final GeneratedColumn<String> localDateKey = GeneratedColumn<String>(
+    'local_date_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _windowIdMeta = const VerificationMeta(
+    'windowId',
+  );
+  @override
+  late final GeneratedColumn<String> windowId = GeneratedColumn<String>(
+    'window_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _scheduledStartUtcMsMeta =
+      const VerificationMeta('scheduledStartUtcMs');
+  @override
+  late final GeneratedColumn<int> scheduledStartUtcMs = GeneratedColumn<int>(
+    'scheduled_start_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _originalExpiryUtcMsMeta =
+      const VerificationMeta('originalExpiryUtcMs');
+  @override
+  late final GeneratedColumn<int> originalExpiryUtcMs = GeneratedColumn<int>(
+    'original_expiry_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _catchUpUntilUtcMsMeta = const VerificationMeta(
+    'catchUpUntilUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> catchUpUntilUtcMs = GeneratedColumn<int>(
+    'catch_up_until_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _evaluationAtUtcMsMeta = const VerificationMeta(
+    'evaluationAtUtcMs',
+  );
+  @override
+  late final GeneratedColumn<int> evaluationAtUtcMs = GeneratedColumn<int>(
+    'evaluation_at_utc_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _outcomeCodeMeta = const VerificationMeta(
+    'outcomeCode',
+  );
+  @override
+  late final GeneratedColumn<String> outcomeCode = GeneratedColumn<String>(
+    'outcome_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reasonCodeMeta = const VerificationMeta(
+    'reasonCode',
+  );
+  @override
+  late final GeneratedColumn<String> reasonCode = GeneratedColumn<String>(
+    'reason_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _opportunityExpiredMeta =
+      const VerificationMeta('opportunityExpired');
+  @override
+  late final GeneratedColumn<bool> opportunityExpired = GeneratedColumn<bool>(
+    'opportunity_expired',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("opportunity_expired" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _attemptReservationStatusMeta =
+      const VerificationMeta('attemptReservationStatus');
+  @override
+  late final GeneratedColumn<String> attemptReservationStatus =
+      GeneratedColumn<String>(
+        'attempt_reservation_status',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _attemptCountMeta = const VerificationMeta(
+    'attemptCount',
+  );
+  @override
+  late final GeneratedColumn<int> attemptCount = GeneratedColumn<int>(
+    'attempt_count',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _eligiblePendingTaskCountMeta =
+      const VerificationMeta('eligiblePendingTaskCount');
+  @override
+  late final GeneratedColumn<int> eligiblePendingTaskCount =
+      GeneratedColumn<int>(
+        'eligible_pending_task_count',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _contentProviderIdMeta = const VerificationMeta(
+    'contentProviderId',
+  );
+  @override
+  late final GeneratedColumn<String> contentProviderId =
+      GeneratedColumn<String>(
+        'content_provider_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _contentCategoryMeta = const VerificationMeta(
+    'contentCategory',
+  );
+  @override
+  late final GeneratedColumn<String> contentCategory = GeneratedColumn<String>(
+    'content_category',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _errorTypeMeta = const VerificationMeta(
+    'errorType',
+  );
+  @override
+  late final GeneratedColumn<String> errorType = GeneratedColumn<String>(
+    'error_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    eventId,
+    executionId,
+    opportunityKey,
+    eventType,
+    occurredAtUtcMs,
+    localDateKey,
+    windowId,
+    scheduledStartUtcMs,
+    originalExpiryUtcMs,
+    catchUpUntilUtcMs,
+    evaluationAtUtcMs,
+    outcomeCode,
+    reasonCode,
+    opportunityExpired,
+    attemptReservationStatus,
+    attemptCount,
+    eligiblePendingTaskCount,
+    contentProviderId,
+    contentCategory,
+    durationMs,
+    errorType,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'reminder_execution_events';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReminderExecutionEvent> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('event_id')) {
+      context.handle(
+        _eventIdMeta,
+        eventId.isAcceptableOrUnknown(data['event_id']!, _eventIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_eventIdMeta);
+    }
+    if (data.containsKey('execution_id')) {
+      context.handle(
+        _executionIdMeta,
+        executionId.isAcceptableOrUnknown(
+          data['execution_id']!,
+          _executionIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('opportunity_key')) {
+      context.handle(
+        _opportunityKeyMeta,
+        opportunityKey.isAcceptableOrUnknown(
+          data['opportunity_key']!,
+          _opportunityKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_opportunityKeyMeta);
+    }
+    if (data.containsKey('event_type')) {
+      context.handle(
+        _eventTypeMeta,
+        eventType.isAcceptableOrUnknown(data['event_type']!, _eventTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_eventTypeMeta);
+    }
+    if (data.containsKey('occurred_at_utc_ms')) {
+      context.handle(
+        _occurredAtUtcMsMeta,
+        occurredAtUtcMs.isAcceptableOrUnknown(
+          data['occurred_at_utc_ms']!,
+          _occurredAtUtcMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_occurredAtUtcMsMeta);
+    }
+    if (data.containsKey('local_date_key')) {
+      context.handle(
+        _localDateKeyMeta,
+        localDateKey.isAcceptableOrUnknown(
+          data['local_date_key']!,
+          _localDateKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('window_id')) {
+      context.handle(
+        _windowIdMeta,
+        windowId.isAcceptableOrUnknown(data['window_id']!, _windowIdMeta),
+      );
+    }
+    if (data.containsKey('scheduled_start_utc_ms')) {
+      context.handle(
+        _scheduledStartUtcMsMeta,
+        scheduledStartUtcMs.isAcceptableOrUnknown(
+          data['scheduled_start_utc_ms']!,
+          _scheduledStartUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('original_expiry_utc_ms')) {
+      context.handle(
+        _originalExpiryUtcMsMeta,
+        originalExpiryUtcMs.isAcceptableOrUnknown(
+          data['original_expiry_utc_ms']!,
+          _originalExpiryUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('catch_up_until_utc_ms')) {
+      context.handle(
+        _catchUpUntilUtcMsMeta,
+        catchUpUntilUtcMs.isAcceptableOrUnknown(
+          data['catch_up_until_utc_ms']!,
+          _catchUpUntilUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('evaluation_at_utc_ms')) {
+      context.handle(
+        _evaluationAtUtcMsMeta,
+        evaluationAtUtcMs.isAcceptableOrUnknown(
+          data['evaluation_at_utc_ms']!,
+          _evaluationAtUtcMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('outcome_code')) {
+      context.handle(
+        _outcomeCodeMeta,
+        outcomeCode.isAcceptableOrUnknown(
+          data['outcome_code']!,
+          _outcomeCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reason_code')) {
+      context.handle(
+        _reasonCodeMeta,
+        reasonCode.isAcceptableOrUnknown(data['reason_code']!, _reasonCodeMeta),
+      );
+    }
+    if (data.containsKey('opportunity_expired')) {
+      context.handle(
+        _opportunityExpiredMeta,
+        opportunityExpired.isAcceptableOrUnknown(
+          data['opportunity_expired']!,
+          _opportunityExpiredMeta,
+        ),
+      );
+    }
+    if (data.containsKey('attempt_reservation_status')) {
+      context.handle(
+        _attemptReservationStatusMeta,
+        attemptReservationStatus.isAcceptableOrUnknown(
+          data['attempt_reservation_status']!,
+          _attemptReservationStatusMeta,
+        ),
+      );
+    }
+    if (data.containsKey('attempt_count')) {
+      context.handle(
+        _attemptCountMeta,
+        attemptCount.isAcceptableOrUnknown(
+          data['attempt_count']!,
+          _attemptCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('eligible_pending_task_count')) {
+      context.handle(
+        _eligiblePendingTaskCountMeta,
+        eligiblePendingTaskCount.isAcceptableOrUnknown(
+          data['eligible_pending_task_count']!,
+          _eligiblePendingTaskCountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('content_provider_id')) {
+      context.handle(
+        _contentProviderIdMeta,
+        contentProviderId.isAcceptableOrUnknown(
+          data['content_provider_id']!,
+          _contentProviderIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('content_category')) {
+      context.handle(
+        _contentCategoryMeta,
+        contentCategory.isAcceptableOrUnknown(
+          data['content_category']!,
+          _contentCategoryMeta,
+        ),
+      );
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('error_type')) {
+      context.handle(
+        _errorTypeMeta,
+        errorType.isAcceptableOrUnknown(data['error_type']!, _errorTypeMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {eventId};
+  @override
+  ReminderExecutionEvent map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReminderExecutionEvent(
+      eventId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}event_id'],
+      )!,
+      executionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}execution_id'],
+      ),
+      opportunityKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}opportunity_key'],
+      )!,
+      eventType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}event_type'],
+      )!,
+      occurredAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}occurred_at_utc_ms'],
+      )!,
+      localDateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_date_key'],
+      ),
+      windowId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}window_id'],
+      ),
+      scheduledStartUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}scheduled_start_utc_ms'],
+      ),
+      originalExpiryUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}original_expiry_utc_ms'],
+      ),
+      catchUpUntilUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}catch_up_until_utc_ms'],
+      ),
+      evaluationAtUtcMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}evaluation_at_utc_ms'],
+      ),
+      outcomeCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outcome_code'],
+      ),
+      reasonCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason_code'],
+      ),
+      opportunityExpired: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}opportunity_expired'],
+      ),
+      attemptReservationStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}attempt_reservation_status'],
+      ),
+      attemptCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempt_count'],
+      ),
+      eligiblePendingTaskCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}eligible_pending_task_count'],
+      ),
+      contentProviderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_provider_id'],
+      ),
+      contentCategory: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_category'],
+      ),
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      errorType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_type'],
+      ),
+    );
+  }
+
+  @override
+  $ReminderExecutionEventsTable createAlias(String alias) {
+    return $ReminderExecutionEventsTable(attachedDatabase, alias);
+  }
+}
+
+class ReminderExecutionEvent extends DataClass
+    implements Insertable<ReminderExecutionEvent> {
+  final String eventId;
+  final String? executionId;
+  final String opportunityKey;
+  final String eventType;
+  final int occurredAtUtcMs;
+  final String? localDateKey;
+  final String? windowId;
+  final int? scheduledStartUtcMs;
+  final int? originalExpiryUtcMs;
+  final int? catchUpUntilUtcMs;
+  final int? evaluationAtUtcMs;
+  final String? outcomeCode;
+  final String? reasonCode;
+  final bool? opportunityExpired;
+  final String? attemptReservationStatus;
+  final int? attemptCount;
+  final int? eligiblePendingTaskCount;
+  final String? contentProviderId;
+  final String? contentCategory;
+  final int? durationMs;
+  final String? errorType;
+  const ReminderExecutionEvent({
+    required this.eventId,
+    this.executionId,
+    required this.opportunityKey,
+    required this.eventType,
+    required this.occurredAtUtcMs,
+    this.localDateKey,
+    this.windowId,
+    this.scheduledStartUtcMs,
+    this.originalExpiryUtcMs,
+    this.catchUpUntilUtcMs,
+    this.evaluationAtUtcMs,
+    this.outcomeCode,
+    this.reasonCode,
+    this.opportunityExpired,
+    this.attemptReservationStatus,
+    this.attemptCount,
+    this.eligiblePendingTaskCount,
+    this.contentProviderId,
+    this.contentCategory,
+    this.durationMs,
+    this.errorType,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['event_id'] = Variable<String>(eventId);
+    if (!nullToAbsent || executionId != null) {
+      map['execution_id'] = Variable<String>(executionId);
+    }
+    map['opportunity_key'] = Variable<String>(opportunityKey);
+    map['event_type'] = Variable<String>(eventType);
+    map['occurred_at_utc_ms'] = Variable<int>(occurredAtUtcMs);
+    if (!nullToAbsent || localDateKey != null) {
+      map['local_date_key'] = Variable<String>(localDateKey);
+    }
+    if (!nullToAbsent || windowId != null) {
+      map['window_id'] = Variable<String>(windowId);
+    }
+    if (!nullToAbsent || scheduledStartUtcMs != null) {
+      map['scheduled_start_utc_ms'] = Variable<int>(scheduledStartUtcMs);
+    }
+    if (!nullToAbsent || originalExpiryUtcMs != null) {
+      map['original_expiry_utc_ms'] = Variable<int>(originalExpiryUtcMs);
+    }
+    if (!nullToAbsent || catchUpUntilUtcMs != null) {
+      map['catch_up_until_utc_ms'] = Variable<int>(catchUpUntilUtcMs);
+    }
+    if (!nullToAbsent || evaluationAtUtcMs != null) {
+      map['evaluation_at_utc_ms'] = Variable<int>(evaluationAtUtcMs);
+    }
+    if (!nullToAbsent || outcomeCode != null) {
+      map['outcome_code'] = Variable<String>(outcomeCode);
+    }
+    if (!nullToAbsent || reasonCode != null) {
+      map['reason_code'] = Variable<String>(reasonCode);
+    }
+    if (!nullToAbsent || opportunityExpired != null) {
+      map['opportunity_expired'] = Variable<bool>(opportunityExpired);
+    }
+    if (!nullToAbsent || attemptReservationStatus != null) {
+      map['attempt_reservation_status'] = Variable<String>(
+        attemptReservationStatus,
+      );
+    }
+    if (!nullToAbsent || attemptCount != null) {
+      map['attempt_count'] = Variable<int>(attemptCount);
+    }
+    if (!nullToAbsent || eligiblePendingTaskCount != null) {
+      map['eligible_pending_task_count'] = Variable<int>(
+        eligiblePendingTaskCount,
+      );
+    }
+    if (!nullToAbsent || contentProviderId != null) {
+      map['content_provider_id'] = Variable<String>(contentProviderId);
+    }
+    if (!nullToAbsent || contentCategory != null) {
+      map['content_category'] = Variable<String>(contentCategory);
+    }
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    if (!nullToAbsent || errorType != null) {
+      map['error_type'] = Variable<String>(errorType);
+    }
+    return map;
+  }
+
+  ReminderExecutionEventsCompanion toCompanion(bool nullToAbsent) {
+    return ReminderExecutionEventsCompanion(
+      eventId: Value(eventId),
+      executionId: executionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(executionId),
+      opportunityKey: Value(opportunityKey),
+      eventType: Value(eventType),
+      occurredAtUtcMs: Value(occurredAtUtcMs),
+      localDateKey: localDateKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(localDateKey),
+      windowId: windowId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(windowId),
+      scheduledStartUtcMs: scheduledStartUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(scheduledStartUtcMs),
+      originalExpiryUtcMs: originalExpiryUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(originalExpiryUtcMs),
+      catchUpUntilUtcMs: catchUpUntilUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(catchUpUntilUtcMs),
+      evaluationAtUtcMs: evaluationAtUtcMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(evaluationAtUtcMs),
+      outcomeCode: outcomeCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outcomeCode),
+      reasonCode: reasonCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reasonCode),
+      opportunityExpired: opportunityExpired == null && nullToAbsent
+          ? const Value.absent()
+          : Value(opportunityExpired),
+      attemptReservationStatus: attemptReservationStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attemptReservationStatus),
+      attemptCount: attemptCount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attemptCount),
+      eligiblePendingTaskCount: eligiblePendingTaskCount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(eligiblePendingTaskCount),
+      contentProviderId: contentProviderId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contentProviderId),
+      contentCategory: contentCategory == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contentCategory),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      errorType: errorType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorType),
+    );
+  }
+
+  factory ReminderExecutionEvent.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReminderExecutionEvent(
+      eventId: serializer.fromJson<String>(json['eventId']),
+      executionId: serializer.fromJson<String?>(json['executionId']),
+      opportunityKey: serializer.fromJson<String>(json['opportunityKey']),
+      eventType: serializer.fromJson<String>(json['eventType']),
+      occurredAtUtcMs: serializer.fromJson<int>(json['occurredAtUtcMs']),
+      localDateKey: serializer.fromJson<String?>(json['localDateKey']),
+      windowId: serializer.fromJson<String?>(json['windowId']),
+      scheduledStartUtcMs: serializer.fromJson<int?>(
+        json['scheduledStartUtcMs'],
+      ),
+      originalExpiryUtcMs: serializer.fromJson<int?>(
+        json['originalExpiryUtcMs'],
+      ),
+      catchUpUntilUtcMs: serializer.fromJson<int?>(json['catchUpUntilUtcMs']),
+      evaluationAtUtcMs: serializer.fromJson<int?>(json['evaluationAtUtcMs']),
+      outcomeCode: serializer.fromJson<String?>(json['outcomeCode']),
+      reasonCode: serializer.fromJson<String?>(json['reasonCode']),
+      opportunityExpired: serializer.fromJson<bool?>(
+        json['opportunityExpired'],
+      ),
+      attemptReservationStatus: serializer.fromJson<String?>(
+        json['attemptReservationStatus'],
+      ),
+      attemptCount: serializer.fromJson<int?>(json['attemptCount']),
+      eligiblePendingTaskCount: serializer.fromJson<int?>(
+        json['eligiblePendingTaskCount'],
+      ),
+      contentProviderId: serializer.fromJson<String?>(
+        json['contentProviderId'],
+      ),
+      contentCategory: serializer.fromJson<String?>(json['contentCategory']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      errorType: serializer.fromJson<String?>(json['errorType']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'eventId': serializer.toJson<String>(eventId),
+      'executionId': serializer.toJson<String?>(executionId),
+      'opportunityKey': serializer.toJson<String>(opportunityKey),
+      'eventType': serializer.toJson<String>(eventType),
+      'occurredAtUtcMs': serializer.toJson<int>(occurredAtUtcMs),
+      'localDateKey': serializer.toJson<String?>(localDateKey),
+      'windowId': serializer.toJson<String?>(windowId),
+      'scheduledStartUtcMs': serializer.toJson<int?>(scheduledStartUtcMs),
+      'originalExpiryUtcMs': serializer.toJson<int?>(originalExpiryUtcMs),
+      'catchUpUntilUtcMs': serializer.toJson<int?>(catchUpUntilUtcMs),
+      'evaluationAtUtcMs': serializer.toJson<int?>(evaluationAtUtcMs),
+      'outcomeCode': serializer.toJson<String?>(outcomeCode),
+      'reasonCode': serializer.toJson<String?>(reasonCode),
+      'opportunityExpired': serializer.toJson<bool?>(opportunityExpired),
+      'attemptReservationStatus': serializer.toJson<String?>(
+        attemptReservationStatus,
+      ),
+      'attemptCount': serializer.toJson<int?>(attemptCount),
+      'eligiblePendingTaskCount': serializer.toJson<int?>(
+        eligiblePendingTaskCount,
+      ),
+      'contentProviderId': serializer.toJson<String?>(contentProviderId),
+      'contentCategory': serializer.toJson<String?>(contentCategory),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'errorType': serializer.toJson<String?>(errorType),
+    };
+  }
+
+  ReminderExecutionEvent copyWith({
+    String? eventId,
+    Value<String?> executionId = const Value.absent(),
+    String? opportunityKey,
+    String? eventType,
+    int? occurredAtUtcMs,
+    Value<String?> localDateKey = const Value.absent(),
+    Value<String?> windowId = const Value.absent(),
+    Value<int?> scheduledStartUtcMs = const Value.absent(),
+    Value<int?> originalExpiryUtcMs = const Value.absent(),
+    Value<int?> catchUpUntilUtcMs = const Value.absent(),
+    Value<int?> evaluationAtUtcMs = const Value.absent(),
+    Value<String?> outcomeCode = const Value.absent(),
+    Value<String?> reasonCode = const Value.absent(),
+    Value<bool?> opportunityExpired = const Value.absent(),
+    Value<String?> attemptReservationStatus = const Value.absent(),
+    Value<int?> attemptCount = const Value.absent(),
+    Value<int?> eligiblePendingTaskCount = const Value.absent(),
+    Value<String?> contentProviderId = const Value.absent(),
+    Value<String?> contentCategory = const Value.absent(),
+    Value<int?> durationMs = const Value.absent(),
+    Value<String?> errorType = const Value.absent(),
+  }) => ReminderExecutionEvent(
+    eventId: eventId ?? this.eventId,
+    executionId: executionId.present ? executionId.value : this.executionId,
+    opportunityKey: opportunityKey ?? this.opportunityKey,
+    eventType: eventType ?? this.eventType,
+    occurredAtUtcMs: occurredAtUtcMs ?? this.occurredAtUtcMs,
+    localDateKey: localDateKey.present ? localDateKey.value : this.localDateKey,
+    windowId: windowId.present ? windowId.value : this.windowId,
+    scheduledStartUtcMs: scheduledStartUtcMs.present
+        ? scheduledStartUtcMs.value
+        : this.scheduledStartUtcMs,
+    originalExpiryUtcMs: originalExpiryUtcMs.present
+        ? originalExpiryUtcMs.value
+        : this.originalExpiryUtcMs,
+    catchUpUntilUtcMs: catchUpUntilUtcMs.present
+        ? catchUpUntilUtcMs.value
+        : this.catchUpUntilUtcMs,
+    evaluationAtUtcMs: evaluationAtUtcMs.present
+        ? evaluationAtUtcMs.value
+        : this.evaluationAtUtcMs,
+    outcomeCode: outcomeCode.present ? outcomeCode.value : this.outcomeCode,
+    reasonCode: reasonCode.present ? reasonCode.value : this.reasonCode,
+    opportunityExpired: opportunityExpired.present
+        ? opportunityExpired.value
+        : this.opportunityExpired,
+    attemptReservationStatus: attemptReservationStatus.present
+        ? attemptReservationStatus.value
+        : this.attemptReservationStatus,
+    attemptCount: attemptCount.present ? attemptCount.value : this.attemptCount,
+    eligiblePendingTaskCount: eligiblePendingTaskCount.present
+        ? eligiblePendingTaskCount.value
+        : this.eligiblePendingTaskCount,
+    contentProviderId: contentProviderId.present
+        ? contentProviderId.value
+        : this.contentProviderId,
+    contentCategory: contentCategory.present
+        ? contentCategory.value
+        : this.contentCategory,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    errorType: errorType.present ? errorType.value : this.errorType,
+  );
+  ReminderExecutionEvent copyWithCompanion(
+    ReminderExecutionEventsCompanion data,
+  ) {
+    return ReminderExecutionEvent(
+      eventId: data.eventId.present ? data.eventId.value : this.eventId,
+      executionId: data.executionId.present
+          ? data.executionId.value
+          : this.executionId,
+      opportunityKey: data.opportunityKey.present
+          ? data.opportunityKey.value
+          : this.opportunityKey,
+      eventType: data.eventType.present ? data.eventType.value : this.eventType,
+      occurredAtUtcMs: data.occurredAtUtcMs.present
+          ? data.occurredAtUtcMs.value
+          : this.occurredAtUtcMs,
+      localDateKey: data.localDateKey.present
+          ? data.localDateKey.value
+          : this.localDateKey,
+      windowId: data.windowId.present ? data.windowId.value : this.windowId,
+      scheduledStartUtcMs: data.scheduledStartUtcMs.present
+          ? data.scheduledStartUtcMs.value
+          : this.scheduledStartUtcMs,
+      originalExpiryUtcMs: data.originalExpiryUtcMs.present
+          ? data.originalExpiryUtcMs.value
+          : this.originalExpiryUtcMs,
+      catchUpUntilUtcMs: data.catchUpUntilUtcMs.present
+          ? data.catchUpUntilUtcMs.value
+          : this.catchUpUntilUtcMs,
+      evaluationAtUtcMs: data.evaluationAtUtcMs.present
+          ? data.evaluationAtUtcMs.value
+          : this.evaluationAtUtcMs,
+      outcomeCode: data.outcomeCode.present
+          ? data.outcomeCode.value
+          : this.outcomeCode,
+      reasonCode: data.reasonCode.present
+          ? data.reasonCode.value
+          : this.reasonCode,
+      opportunityExpired: data.opportunityExpired.present
+          ? data.opportunityExpired.value
+          : this.opportunityExpired,
+      attemptReservationStatus: data.attemptReservationStatus.present
+          ? data.attemptReservationStatus.value
+          : this.attemptReservationStatus,
+      attemptCount: data.attemptCount.present
+          ? data.attemptCount.value
+          : this.attemptCount,
+      eligiblePendingTaskCount: data.eligiblePendingTaskCount.present
+          ? data.eligiblePendingTaskCount.value
+          : this.eligiblePendingTaskCount,
+      contentProviderId: data.contentProviderId.present
+          ? data.contentProviderId.value
+          : this.contentProviderId,
+      contentCategory: data.contentCategory.present
+          ? data.contentCategory.value
+          : this.contentCategory,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      errorType: data.errorType.present ? data.errorType.value : this.errorType,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderExecutionEvent(')
+          ..write('eventId: $eventId, ')
+          ..write('executionId: $executionId, ')
+          ..write('opportunityKey: $opportunityKey, ')
+          ..write('eventType: $eventType, ')
+          ..write('occurredAtUtcMs: $occurredAtUtcMs, ')
+          ..write('localDateKey: $localDateKey, ')
+          ..write('windowId: $windowId, ')
+          ..write('scheduledStartUtcMs: $scheduledStartUtcMs, ')
+          ..write('originalExpiryUtcMs: $originalExpiryUtcMs, ')
+          ..write('catchUpUntilUtcMs: $catchUpUntilUtcMs, ')
+          ..write('evaluationAtUtcMs: $evaluationAtUtcMs, ')
+          ..write('outcomeCode: $outcomeCode, ')
+          ..write('reasonCode: $reasonCode, ')
+          ..write('opportunityExpired: $opportunityExpired, ')
+          ..write('attemptReservationStatus: $attemptReservationStatus, ')
+          ..write('attemptCount: $attemptCount, ')
+          ..write('eligiblePendingTaskCount: $eligiblePendingTaskCount, ')
+          ..write('contentProviderId: $contentProviderId, ')
+          ..write('contentCategory: $contentCategory, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('errorType: $errorType')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    eventId,
+    executionId,
+    opportunityKey,
+    eventType,
+    occurredAtUtcMs,
+    localDateKey,
+    windowId,
+    scheduledStartUtcMs,
+    originalExpiryUtcMs,
+    catchUpUntilUtcMs,
+    evaluationAtUtcMs,
+    outcomeCode,
+    reasonCode,
+    opportunityExpired,
+    attemptReservationStatus,
+    attemptCount,
+    eligiblePendingTaskCount,
+    contentProviderId,
+    contentCategory,
+    durationMs,
+    errorType,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReminderExecutionEvent &&
+          other.eventId == this.eventId &&
+          other.executionId == this.executionId &&
+          other.opportunityKey == this.opportunityKey &&
+          other.eventType == this.eventType &&
+          other.occurredAtUtcMs == this.occurredAtUtcMs &&
+          other.localDateKey == this.localDateKey &&
+          other.windowId == this.windowId &&
+          other.scheduledStartUtcMs == this.scheduledStartUtcMs &&
+          other.originalExpiryUtcMs == this.originalExpiryUtcMs &&
+          other.catchUpUntilUtcMs == this.catchUpUntilUtcMs &&
+          other.evaluationAtUtcMs == this.evaluationAtUtcMs &&
+          other.outcomeCode == this.outcomeCode &&
+          other.reasonCode == this.reasonCode &&
+          other.opportunityExpired == this.opportunityExpired &&
+          other.attemptReservationStatus == this.attemptReservationStatus &&
+          other.attemptCount == this.attemptCount &&
+          other.eligiblePendingTaskCount == this.eligiblePendingTaskCount &&
+          other.contentProviderId == this.contentProviderId &&
+          other.contentCategory == this.contentCategory &&
+          other.durationMs == this.durationMs &&
+          other.errorType == this.errorType);
+}
+
+class ReminderExecutionEventsCompanion
+    extends UpdateCompanion<ReminderExecutionEvent> {
+  final Value<String> eventId;
+  final Value<String?> executionId;
+  final Value<String> opportunityKey;
+  final Value<String> eventType;
+  final Value<int> occurredAtUtcMs;
+  final Value<String?> localDateKey;
+  final Value<String?> windowId;
+  final Value<int?> scheduledStartUtcMs;
+  final Value<int?> originalExpiryUtcMs;
+  final Value<int?> catchUpUntilUtcMs;
+  final Value<int?> evaluationAtUtcMs;
+  final Value<String?> outcomeCode;
+  final Value<String?> reasonCode;
+  final Value<bool?> opportunityExpired;
+  final Value<String?> attemptReservationStatus;
+  final Value<int?> attemptCount;
+  final Value<int?> eligiblePendingTaskCount;
+  final Value<String?> contentProviderId;
+  final Value<String?> contentCategory;
+  final Value<int?> durationMs;
+  final Value<String?> errorType;
+  final Value<int> rowid;
+  const ReminderExecutionEventsCompanion({
+    this.eventId = const Value.absent(),
+    this.executionId = const Value.absent(),
+    this.opportunityKey = const Value.absent(),
+    this.eventType = const Value.absent(),
+    this.occurredAtUtcMs = const Value.absent(),
+    this.localDateKey = const Value.absent(),
+    this.windowId = const Value.absent(),
+    this.scheduledStartUtcMs = const Value.absent(),
+    this.originalExpiryUtcMs = const Value.absent(),
+    this.catchUpUntilUtcMs = const Value.absent(),
+    this.evaluationAtUtcMs = const Value.absent(),
+    this.outcomeCode = const Value.absent(),
+    this.reasonCode = const Value.absent(),
+    this.opportunityExpired = const Value.absent(),
+    this.attemptReservationStatus = const Value.absent(),
+    this.attemptCount = const Value.absent(),
+    this.eligiblePendingTaskCount = const Value.absent(),
+    this.contentProviderId = const Value.absent(),
+    this.contentCategory = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.errorType = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReminderExecutionEventsCompanion.insert({
+    required String eventId,
+    this.executionId = const Value.absent(),
+    required String opportunityKey,
+    required String eventType,
+    required int occurredAtUtcMs,
+    this.localDateKey = const Value.absent(),
+    this.windowId = const Value.absent(),
+    this.scheduledStartUtcMs = const Value.absent(),
+    this.originalExpiryUtcMs = const Value.absent(),
+    this.catchUpUntilUtcMs = const Value.absent(),
+    this.evaluationAtUtcMs = const Value.absent(),
+    this.outcomeCode = const Value.absent(),
+    this.reasonCode = const Value.absent(),
+    this.opportunityExpired = const Value.absent(),
+    this.attemptReservationStatus = const Value.absent(),
+    this.attemptCount = const Value.absent(),
+    this.eligiblePendingTaskCount = const Value.absent(),
+    this.contentProviderId = const Value.absent(),
+    this.contentCategory = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.errorType = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : eventId = Value(eventId),
+       opportunityKey = Value(opportunityKey),
+       eventType = Value(eventType),
+       occurredAtUtcMs = Value(occurredAtUtcMs);
+  static Insertable<ReminderExecutionEvent> custom({
+    Expression<String>? eventId,
+    Expression<String>? executionId,
+    Expression<String>? opportunityKey,
+    Expression<String>? eventType,
+    Expression<int>? occurredAtUtcMs,
+    Expression<String>? localDateKey,
+    Expression<String>? windowId,
+    Expression<int>? scheduledStartUtcMs,
+    Expression<int>? originalExpiryUtcMs,
+    Expression<int>? catchUpUntilUtcMs,
+    Expression<int>? evaluationAtUtcMs,
+    Expression<String>? outcomeCode,
+    Expression<String>? reasonCode,
+    Expression<bool>? opportunityExpired,
+    Expression<String>? attemptReservationStatus,
+    Expression<int>? attemptCount,
+    Expression<int>? eligiblePendingTaskCount,
+    Expression<String>? contentProviderId,
+    Expression<String>? contentCategory,
+    Expression<int>? durationMs,
+    Expression<String>? errorType,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (eventId != null) 'event_id': eventId,
+      if (executionId != null) 'execution_id': executionId,
+      if (opportunityKey != null) 'opportunity_key': opportunityKey,
+      if (eventType != null) 'event_type': eventType,
+      if (occurredAtUtcMs != null) 'occurred_at_utc_ms': occurredAtUtcMs,
+      if (localDateKey != null) 'local_date_key': localDateKey,
+      if (windowId != null) 'window_id': windowId,
+      if (scheduledStartUtcMs != null)
+        'scheduled_start_utc_ms': scheduledStartUtcMs,
+      if (originalExpiryUtcMs != null)
+        'original_expiry_utc_ms': originalExpiryUtcMs,
+      if (catchUpUntilUtcMs != null) 'catch_up_until_utc_ms': catchUpUntilUtcMs,
+      if (evaluationAtUtcMs != null) 'evaluation_at_utc_ms': evaluationAtUtcMs,
+      if (outcomeCode != null) 'outcome_code': outcomeCode,
+      if (reasonCode != null) 'reason_code': reasonCode,
+      if (opportunityExpired != null) 'opportunity_expired': opportunityExpired,
+      if (attemptReservationStatus != null)
+        'attempt_reservation_status': attemptReservationStatus,
+      if (attemptCount != null) 'attempt_count': attemptCount,
+      if (eligiblePendingTaskCount != null)
+        'eligible_pending_task_count': eligiblePendingTaskCount,
+      if (contentProviderId != null) 'content_provider_id': contentProviderId,
+      if (contentCategory != null) 'content_category': contentCategory,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (errorType != null) 'error_type': errorType,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReminderExecutionEventsCompanion copyWith({
+    Value<String>? eventId,
+    Value<String?>? executionId,
+    Value<String>? opportunityKey,
+    Value<String>? eventType,
+    Value<int>? occurredAtUtcMs,
+    Value<String?>? localDateKey,
+    Value<String?>? windowId,
+    Value<int?>? scheduledStartUtcMs,
+    Value<int?>? originalExpiryUtcMs,
+    Value<int?>? catchUpUntilUtcMs,
+    Value<int?>? evaluationAtUtcMs,
+    Value<String?>? outcomeCode,
+    Value<String?>? reasonCode,
+    Value<bool?>? opportunityExpired,
+    Value<String?>? attemptReservationStatus,
+    Value<int?>? attemptCount,
+    Value<int?>? eligiblePendingTaskCount,
+    Value<String?>? contentProviderId,
+    Value<String?>? contentCategory,
+    Value<int?>? durationMs,
+    Value<String?>? errorType,
+    Value<int>? rowid,
+  }) {
+    return ReminderExecutionEventsCompanion(
+      eventId: eventId ?? this.eventId,
+      executionId: executionId ?? this.executionId,
+      opportunityKey: opportunityKey ?? this.opportunityKey,
+      eventType: eventType ?? this.eventType,
+      occurredAtUtcMs: occurredAtUtcMs ?? this.occurredAtUtcMs,
+      localDateKey: localDateKey ?? this.localDateKey,
+      windowId: windowId ?? this.windowId,
+      scheduledStartUtcMs: scheduledStartUtcMs ?? this.scheduledStartUtcMs,
+      originalExpiryUtcMs: originalExpiryUtcMs ?? this.originalExpiryUtcMs,
+      catchUpUntilUtcMs: catchUpUntilUtcMs ?? this.catchUpUntilUtcMs,
+      evaluationAtUtcMs: evaluationAtUtcMs ?? this.evaluationAtUtcMs,
+      outcomeCode: outcomeCode ?? this.outcomeCode,
+      reasonCode: reasonCode ?? this.reasonCode,
+      opportunityExpired: opportunityExpired ?? this.opportunityExpired,
+      attemptReservationStatus:
+          attemptReservationStatus ?? this.attemptReservationStatus,
+      attemptCount: attemptCount ?? this.attemptCount,
+      eligiblePendingTaskCount:
+          eligiblePendingTaskCount ?? this.eligiblePendingTaskCount,
+      contentProviderId: contentProviderId ?? this.contentProviderId,
+      contentCategory: contentCategory ?? this.contentCategory,
+      durationMs: durationMs ?? this.durationMs,
+      errorType: errorType ?? this.errorType,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (eventId.present) {
+      map['event_id'] = Variable<String>(eventId.value);
+    }
+    if (executionId.present) {
+      map['execution_id'] = Variable<String>(executionId.value);
+    }
+    if (opportunityKey.present) {
+      map['opportunity_key'] = Variable<String>(opportunityKey.value);
+    }
+    if (eventType.present) {
+      map['event_type'] = Variable<String>(eventType.value);
+    }
+    if (occurredAtUtcMs.present) {
+      map['occurred_at_utc_ms'] = Variable<int>(occurredAtUtcMs.value);
+    }
+    if (localDateKey.present) {
+      map['local_date_key'] = Variable<String>(localDateKey.value);
+    }
+    if (windowId.present) {
+      map['window_id'] = Variable<String>(windowId.value);
+    }
+    if (scheduledStartUtcMs.present) {
+      map['scheduled_start_utc_ms'] = Variable<int>(scheduledStartUtcMs.value);
+    }
+    if (originalExpiryUtcMs.present) {
+      map['original_expiry_utc_ms'] = Variable<int>(originalExpiryUtcMs.value);
+    }
+    if (catchUpUntilUtcMs.present) {
+      map['catch_up_until_utc_ms'] = Variable<int>(catchUpUntilUtcMs.value);
+    }
+    if (evaluationAtUtcMs.present) {
+      map['evaluation_at_utc_ms'] = Variable<int>(evaluationAtUtcMs.value);
+    }
+    if (outcomeCode.present) {
+      map['outcome_code'] = Variable<String>(outcomeCode.value);
+    }
+    if (reasonCode.present) {
+      map['reason_code'] = Variable<String>(reasonCode.value);
+    }
+    if (opportunityExpired.present) {
+      map['opportunity_expired'] = Variable<bool>(opportunityExpired.value);
+    }
+    if (attemptReservationStatus.present) {
+      map['attempt_reservation_status'] = Variable<String>(
+        attemptReservationStatus.value,
+      );
+    }
+    if (attemptCount.present) {
+      map['attempt_count'] = Variable<int>(attemptCount.value);
+    }
+    if (eligiblePendingTaskCount.present) {
+      map['eligible_pending_task_count'] = Variable<int>(
+        eligiblePendingTaskCount.value,
+      );
+    }
+    if (contentProviderId.present) {
+      map['content_provider_id'] = Variable<String>(contentProviderId.value);
+    }
+    if (contentCategory.present) {
+      map['content_category'] = Variable<String>(contentCategory.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (errorType.present) {
+      map['error_type'] = Variable<String>(errorType.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReminderExecutionEventsCompanion(')
+          ..write('eventId: $eventId, ')
+          ..write('executionId: $executionId, ')
+          ..write('opportunityKey: $opportunityKey, ')
+          ..write('eventType: $eventType, ')
+          ..write('occurredAtUtcMs: $occurredAtUtcMs, ')
+          ..write('localDateKey: $localDateKey, ')
+          ..write('windowId: $windowId, ')
+          ..write('scheduledStartUtcMs: $scheduledStartUtcMs, ')
+          ..write('originalExpiryUtcMs: $originalExpiryUtcMs, ')
+          ..write('catchUpUntilUtcMs: $catchUpUntilUtcMs, ')
+          ..write('evaluationAtUtcMs: $evaluationAtUtcMs, ')
+          ..write('outcomeCode: $outcomeCode, ')
+          ..write('reasonCode: $reasonCode, ')
+          ..write('opportunityExpired: $opportunityExpired, ')
+          ..write('attemptReservationStatus: $attemptReservationStatus, ')
+          ..write('attemptCount: $attemptCount, ')
+          ..write('eligiblePendingTaskCount: $eligiblePendingTaskCount, ')
+          ..write('contentProviderId: $contentProviderId, ')
+          ..write('contentCategory: $contentCategory, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('errorType: $errorType, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4752,6 +6269,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $ReminderCheckInRecordsTable(this);
   late final $ReminderWorkAttemptsTable reminderWorkAttempts =
       $ReminderWorkAttemptsTable(this);
+  late final $ReminderExecutionEventsTable reminderExecutionEvents =
+      $ReminderExecutionEventsTable(this);
   late final Index idxTasksGoalId = Index(
     'idx_tasks_goal_id',
     'CREATE INDEX idx_tasks_goal_id ON tasks (goal_id)',
@@ -4776,6 +6295,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_reminder_check_in_records_state',
     'CREATE INDEX idx_reminder_check_in_records_state ON reminder_check_in_records (state)',
   );
+  late final Index idxReminderExecutionEventsOpportunity = Index(
+    'idx_reminder_execution_events_opportunity',
+    'CREATE INDEX idx_reminder_execution_events_opportunity ON reminder_execution_events (opportunity_key, occurred_at_utc_ms)',
+  );
+  late final Index idxReminderExecutionEventsOccurredAt = Index(
+    'idx_reminder_execution_events_occurred_at',
+    'CREATE INDEX idx_reminder_execution_events_occurred_at ON reminder_execution_events (occurred_at_utc_ms)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4789,12 +6316,15 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     reminderWindowPreferences,
     reminderCheckInRecords,
     reminderWorkAttempts,
+    reminderExecutionEvents,
     idxTasksGoalId,
     idxGoalHistoryEventsGoalId,
     idxGoalHistoryEventsOccurredAt,
     idxTaskHistoryEventsTaskId,
     idxTaskHistoryEventsOccurredAt,
     idxReminderCheckInRecordsState,
+    idxReminderExecutionEventsOpportunity,
+    idxReminderExecutionEventsOccurredAt,
   ];
 }
 
@@ -6937,6 +8467,7 @@ typedef $$ReminderCheckInRecordsTableCreateCompanionBuilder =
       required int windowMinuteOfDay,
       required int evaluatedAtUtcMs,
       Value<int?> opportunityExpiryUtcMs,
+      Value<int?> catchUpUntilUtcMs,
       Value<String?> decisionCode,
       required String state,
       required int attemptCount,
@@ -6952,6 +8483,7 @@ typedef $$ReminderCheckInRecordsTableUpdateCompanionBuilder =
       Value<int> windowMinuteOfDay,
       Value<int> evaluatedAtUtcMs,
       Value<int?> opportunityExpiryUtcMs,
+      Value<int?> catchUpUntilUtcMs,
       Value<String?> decisionCode,
       Value<String> state,
       Value<int> attemptCount,
@@ -6992,6 +8524,11 @@ class $$ReminderCheckInRecordsTableFilterComposer
 
   ColumnFilters<int> get opportunityExpiryUtcMs => $composableBuilder(
     column: $table.opportunityExpiryUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7060,6 +8597,11 @@ class $$ReminderCheckInRecordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get decisionCode => $composableBuilder(
     column: $table.decisionCode,
     builder: (column) => ColumnOrderings(column),
@@ -7120,6 +8662,11 @@ class $$ReminderCheckInRecordsTableAnnotationComposer
 
   GeneratedColumn<int> get opportunityExpiryUtcMs => $composableBuilder(
     column: $table.opportunityExpiryUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
     builder: (column) => column,
   );
 
@@ -7203,6 +8750,7 @@ class $$ReminderCheckInRecordsTableTableManager
                 Value<int> windowMinuteOfDay = const Value.absent(),
                 Value<int> evaluatedAtUtcMs = const Value.absent(),
                 Value<int?> opportunityExpiryUtcMs = const Value.absent(),
+                Value<int?> catchUpUntilUtcMs = const Value.absent(),
                 Value<String?> decisionCode = const Value.absent(),
                 Value<String> state = const Value.absent(),
                 Value<int> attemptCount = const Value.absent(),
@@ -7216,6 +8764,7 @@ class $$ReminderCheckInRecordsTableTableManager
                 windowMinuteOfDay: windowMinuteOfDay,
                 evaluatedAtUtcMs: evaluatedAtUtcMs,
                 opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+                catchUpUntilUtcMs: catchUpUntilUtcMs,
                 decisionCode: decisionCode,
                 state: state,
                 attemptCount: attemptCount,
@@ -7231,6 +8780,7 @@ class $$ReminderCheckInRecordsTableTableManager
                 required int windowMinuteOfDay,
                 required int evaluatedAtUtcMs,
                 Value<int?> opportunityExpiryUtcMs = const Value.absent(),
+                Value<int?> catchUpUntilUtcMs = const Value.absent(),
                 Value<String?> decisionCode = const Value.absent(),
                 required String state,
                 required int attemptCount,
@@ -7244,6 +8794,7 @@ class $$ReminderCheckInRecordsTableTableManager
                 windowMinuteOfDay: windowMinuteOfDay,
                 evaluatedAtUtcMs: evaluatedAtUtcMs,
                 opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+                catchUpUntilUtcMs: catchUpUntilUtcMs,
                 decisionCode: decisionCode,
                 state: state,
                 attemptCount: attemptCount,
@@ -7287,7 +8838,10 @@ typedef $$ReminderWorkAttemptsTableCreateCompanionBuilder =
       required String windowId,
       required int scheduledStartUtcMs,
       required int originalExpiryUtcMs,
+      Value<int?> catchUpUntilUtcMs,
       required int attemptCount,
+      Value<String> opportunityState,
+      Value<String?> coalescedIntoWindowId,
       required bool inProgress,
       Value<int?> ownerProcessId,
       Value<int?> leaseUntilUtcMs,
@@ -7300,7 +8854,10 @@ typedef $$ReminderWorkAttemptsTableUpdateCompanionBuilder =
       Value<String> windowId,
       Value<int> scheduledStartUtcMs,
       Value<int> originalExpiryUtcMs,
+      Value<int?> catchUpUntilUtcMs,
       Value<int> attemptCount,
+      Value<String> opportunityState,
+      Value<String?> coalescedIntoWindowId,
       Value<bool> inProgress,
       Value<int?> ownerProcessId,
       Value<int?> leaseUntilUtcMs,
@@ -7337,8 +8894,23 @@ class $$ReminderWorkAttemptsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get attemptCount => $composableBuilder(
     column: $table.attemptCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get opportunityState => $composableBuilder(
+    column: $table.opportunityState,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coalescedIntoWindowId => $composableBuilder(
+    column: $table.coalescedIntoWindowId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7392,8 +8964,23 @@ class $$ReminderWorkAttemptsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get attemptCount => $composableBuilder(
     column: $table.attemptCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get opportunityState => $composableBuilder(
+    column: $table.opportunityState,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get coalescedIntoWindowId => $composableBuilder(
+    column: $table.coalescedIntoWindowId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -7445,8 +9032,23 @@ class $$ReminderWorkAttemptsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get attemptCount => $composableBuilder(
     column: $table.attemptCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get opportunityState => $composableBuilder(
+    column: $table.opportunityState,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get coalescedIntoWindowId => $composableBuilder(
+    column: $table.coalescedIntoWindowId,
     builder: (column) => column,
   );
 
@@ -7518,7 +9120,10 @@ class $$ReminderWorkAttemptsTableTableManager
                 Value<String> windowId = const Value.absent(),
                 Value<int> scheduledStartUtcMs = const Value.absent(),
                 Value<int> originalExpiryUtcMs = const Value.absent(),
+                Value<int?> catchUpUntilUtcMs = const Value.absent(),
                 Value<int> attemptCount = const Value.absent(),
+                Value<String> opportunityState = const Value.absent(),
+                Value<String?> coalescedIntoWindowId = const Value.absent(),
                 Value<bool> inProgress = const Value.absent(),
                 Value<int?> ownerProcessId = const Value.absent(),
                 Value<int?> leaseUntilUtcMs = const Value.absent(),
@@ -7529,7 +9134,10 @@ class $$ReminderWorkAttemptsTableTableManager
                 windowId: windowId,
                 scheduledStartUtcMs: scheduledStartUtcMs,
                 originalExpiryUtcMs: originalExpiryUtcMs,
+                catchUpUntilUtcMs: catchUpUntilUtcMs,
                 attemptCount: attemptCount,
+                opportunityState: opportunityState,
+                coalescedIntoWindowId: coalescedIntoWindowId,
                 inProgress: inProgress,
                 ownerProcessId: ownerProcessId,
                 leaseUntilUtcMs: leaseUntilUtcMs,
@@ -7542,7 +9150,10 @@ class $$ReminderWorkAttemptsTableTableManager
                 required String windowId,
                 required int scheduledStartUtcMs,
                 required int originalExpiryUtcMs,
+                Value<int?> catchUpUntilUtcMs = const Value.absent(),
                 required int attemptCount,
+                Value<String> opportunityState = const Value.absent(),
+                Value<String?> coalescedIntoWindowId = const Value.absent(),
                 required bool inProgress,
                 Value<int?> ownerProcessId = const Value.absent(),
                 Value<int?> leaseUntilUtcMs = const Value.absent(),
@@ -7553,7 +9164,10 @@ class $$ReminderWorkAttemptsTableTableManager
                 windowId: windowId,
                 scheduledStartUtcMs: scheduledStartUtcMs,
                 originalExpiryUtcMs: originalExpiryUtcMs,
+                catchUpUntilUtcMs: catchUpUntilUtcMs,
                 attemptCount: attemptCount,
+                opportunityState: opportunityState,
+                coalescedIntoWindowId: coalescedIntoWindowId,
                 inProgress: inProgress,
                 ownerProcessId: ownerProcessId,
                 leaseUntilUtcMs: leaseUntilUtcMs,
@@ -7589,6 +9203,563 @@ typedef $$ReminderWorkAttemptsTableProcessedTableManager =
       ReminderWorkAttempt,
       PrefetchHooks Function()
     >;
+typedef $$ReminderExecutionEventsTableCreateCompanionBuilder =
+    ReminderExecutionEventsCompanion Function({
+      required String eventId,
+      Value<String?> executionId,
+      required String opportunityKey,
+      required String eventType,
+      required int occurredAtUtcMs,
+      Value<String?> localDateKey,
+      Value<String?> windowId,
+      Value<int?> scheduledStartUtcMs,
+      Value<int?> originalExpiryUtcMs,
+      Value<int?> catchUpUntilUtcMs,
+      Value<int?> evaluationAtUtcMs,
+      Value<String?> outcomeCode,
+      Value<String?> reasonCode,
+      Value<bool?> opportunityExpired,
+      Value<String?> attemptReservationStatus,
+      Value<int?> attemptCount,
+      Value<int?> eligiblePendingTaskCount,
+      Value<String?> contentProviderId,
+      Value<String?> contentCategory,
+      Value<int?> durationMs,
+      Value<String?> errorType,
+      Value<int> rowid,
+    });
+typedef $$ReminderExecutionEventsTableUpdateCompanionBuilder =
+    ReminderExecutionEventsCompanion Function({
+      Value<String> eventId,
+      Value<String?> executionId,
+      Value<String> opportunityKey,
+      Value<String> eventType,
+      Value<int> occurredAtUtcMs,
+      Value<String?> localDateKey,
+      Value<String?> windowId,
+      Value<int?> scheduledStartUtcMs,
+      Value<int?> originalExpiryUtcMs,
+      Value<int?> catchUpUntilUtcMs,
+      Value<int?> evaluationAtUtcMs,
+      Value<String?> outcomeCode,
+      Value<String?> reasonCode,
+      Value<bool?> opportunityExpired,
+      Value<String?> attemptReservationStatus,
+      Value<int?> attemptCount,
+      Value<int?> eligiblePendingTaskCount,
+      Value<String?> contentProviderId,
+      Value<String?> contentCategory,
+      Value<int?> durationMs,
+      Value<String?> errorType,
+      Value<int> rowid,
+    });
+
+class $$ReminderExecutionEventsTableFilterComposer
+    extends Composer<_$AppDatabase, $ReminderExecutionEventsTable> {
+  $$ReminderExecutionEventsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get eventId => $composableBuilder(
+    column: $table.eventId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get executionId => $composableBuilder(
+    column: $table.executionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get opportunityKey => $composableBuilder(
+    column: $table.opportunityKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get eventType => $composableBuilder(
+    column: $table.eventType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get occurredAtUtcMs => $composableBuilder(
+    column: $table.occurredAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get windowId => $composableBuilder(
+    column: $table.windowId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get scheduledStartUtcMs => $composableBuilder(
+    column: $table.scheduledStartUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get originalExpiryUtcMs => $composableBuilder(
+    column: $table.originalExpiryUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get evaluationAtUtcMs => $composableBuilder(
+    column: $table.evaluationAtUtcMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outcomeCode => $composableBuilder(
+    column: $table.outcomeCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reasonCode => $composableBuilder(
+    column: $table.reasonCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get opportunityExpired => $composableBuilder(
+    column: $table.opportunityExpired,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get attemptReservationStatus => $composableBuilder(
+    column: $table.attemptReservationStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get eligiblePendingTaskCount => $composableBuilder(
+    column: $table.eligiblePendingTaskCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentProviderId => $composableBuilder(
+    column: $table.contentProviderId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentCategory => $composableBuilder(
+    column: $table.contentCategory,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get errorType => $composableBuilder(
+    column: $table.errorType,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReminderExecutionEventsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ReminderExecutionEventsTable> {
+  $$ReminderExecutionEventsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get eventId => $composableBuilder(
+    column: $table.eventId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get executionId => $composableBuilder(
+    column: $table.executionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get opportunityKey => $composableBuilder(
+    column: $table.opportunityKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get eventType => $composableBuilder(
+    column: $table.eventType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get occurredAtUtcMs => $composableBuilder(
+    column: $table.occurredAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get windowId => $composableBuilder(
+    column: $table.windowId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get scheduledStartUtcMs => $composableBuilder(
+    column: $table.scheduledStartUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get originalExpiryUtcMs => $composableBuilder(
+    column: $table.originalExpiryUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get evaluationAtUtcMs => $composableBuilder(
+    column: $table.evaluationAtUtcMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outcomeCode => $composableBuilder(
+    column: $table.outcomeCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reasonCode => $composableBuilder(
+    column: $table.reasonCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get opportunityExpired => $composableBuilder(
+    column: $table.opportunityExpired,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get attemptReservationStatus => $composableBuilder(
+    column: $table.attemptReservationStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get eligiblePendingTaskCount => $composableBuilder(
+    column: $table.eligiblePendingTaskCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contentProviderId => $composableBuilder(
+    column: $table.contentProviderId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contentCategory => $composableBuilder(
+    column: $table.contentCategory,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorType => $composableBuilder(
+    column: $table.errorType,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReminderExecutionEventsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ReminderExecutionEventsTable> {
+  $$ReminderExecutionEventsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get eventId =>
+      $composableBuilder(column: $table.eventId, builder: (column) => column);
+
+  GeneratedColumn<String> get executionId => $composableBuilder(
+    column: $table.executionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get opportunityKey => $composableBuilder(
+    column: $table.opportunityKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get eventType =>
+      $composableBuilder(column: $table.eventType, builder: (column) => column);
+
+  GeneratedColumn<int> get occurredAtUtcMs => $composableBuilder(
+    column: $table.occurredAtUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get localDateKey => $composableBuilder(
+    column: $table.localDateKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get windowId =>
+      $composableBuilder(column: $table.windowId, builder: (column) => column);
+
+  GeneratedColumn<int> get scheduledStartUtcMs => $composableBuilder(
+    column: $table.scheduledStartUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get originalExpiryUtcMs => $composableBuilder(
+    column: $table.originalExpiryUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get catchUpUntilUtcMs => $composableBuilder(
+    column: $table.catchUpUntilUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get evaluationAtUtcMs => $composableBuilder(
+    column: $table.evaluationAtUtcMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get outcomeCode => $composableBuilder(
+    column: $table.outcomeCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reasonCode => $composableBuilder(
+    column: $table.reasonCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get opportunityExpired => $composableBuilder(
+    column: $table.opportunityExpired,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get attemptReservationStatus => $composableBuilder(
+    column: $table.attemptReservationStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get attemptCount => $composableBuilder(
+    column: $table.attemptCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get eligiblePendingTaskCount => $composableBuilder(
+    column: $table.eligiblePendingTaskCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get contentProviderId => $composableBuilder(
+    column: $table.contentProviderId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get contentCategory => $composableBuilder(
+    column: $table.contentCategory,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get errorType =>
+      $composableBuilder(column: $table.errorType, builder: (column) => column);
+}
+
+class $$ReminderExecutionEventsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ReminderExecutionEventsTable,
+          ReminderExecutionEvent,
+          $$ReminderExecutionEventsTableFilterComposer,
+          $$ReminderExecutionEventsTableOrderingComposer,
+          $$ReminderExecutionEventsTableAnnotationComposer,
+          $$ReminderExecutionEventsTableCreateCompanionBuilder,
+          $$ReminderExecutionEventsTableUpdateCompanionBuilder,
+          (
+            ReminderExecutionEvent,
+            BaseReferences<
+              _$AppDatabase,
+              $ReminderExecutionEventsTable,
+              ReminderExecutionEvent
+            >,
+          ),
+          ReminderExecutionEvent,
+          PrefetchHooks Function()
+        > {
+  $$ReminderExecutionEventsTableTableManager(
+    _$AppDatabase db,
+    $ReminderExecutionEventsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReminderExecutionEventsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ReminderExecutionEventsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ReminderExecutionEventsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> eventId = const Value.absent(),
+                Value<String?> executionId = const Value.absent(),
+                Value<String> opportunityKey = const Value.absent(),
+                Value<String> eventType = const Value.absent(),
+                Value<int> occurredAtUtcMs = const Value.absent(),
+                Value<String?> localDateKey = const Value.absent(),
+                Value<String?> windowId = const Value.absent(),
+                Value<int?> scheduledStartUtcMs = const Value.absent(),
+                Value<int?> originalExpiryUtcMs = const Value.absent(),
+                Value<int?> catchUpUntilUtcMs = const Value.absent(),
+                Value<int?> evaluationAtUtcMs = const Value.absent(),
+                Value<String?> outcomeCode = const Value.absent(),
+                Value<String?> reasonCode = const Value.absent(),
+                Value<bool?> opportunityExpired = const Value.absent(),
+                Value<String?> attemptReservationStatus = const Value.absent(),
+                Value<int?> attemptCount = const Value.absent(),
+                Value<int?> eligiblePendingTaskCount = const Value.absent(),
+                Value<String?> contentProviderId = const Value.absent(),
+                Value<String?> contentCategory = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<String?> errorType = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderExecutionEventsCompanion(
+                eventId: eventId,
+                executionId: executionId,
+                opportunityKey: opportunityKey,
+                eventType: eventType,
+                occurredAtUtcMs: occurredAtUtcMs,
+                localDateKey: localDateKey,
+                windowId: windowId,
+                scheduledStartUtcMs: scheduledStartUtcMs,
+                originalExpiryUtcMs: originalExpiryUtcMs,
+                catchUpUntilUtcMs: catchUpUntilUtcMs,
+                evaluationAtUtcMs: evaluationAtUtcMs,
+                outcomeCode: outcomeCode,
+                reasonCode: reasonCode,
+                opportunityExpired: opportunityExpired,
+                attemptReservationStatus: attemptReservationStatus,
+                attemptCount: attemptCount,
+                eligiblePendingTaskCount: eligiblePendingTaskCount,
+                contentProviderId: contentProviderId,
+                contentCategory: contentCategory,
+                durationMs: durationMs,
+                errorType: errorType,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String eventId,
+                Value<String?> executionId = const Value.absent(),
+                required String opportunityKey,
+                required String eventType,
+                required int occurredAtUtcMs,
+                Value<String?> localDateKey = const Value.absent(),
+                Value<String?> windowId = const Value.absent(),
+                Value<int?> scheduledStartUtcMs = const Value.absent(),
+                Value<int?> originalExpiryUtcMs = const Value.absent(),
+                Value<int?> catchUpUntilUtcMs = const Value.absent(),
+                Value<int?> evaluationAtUtcMs = const Value.absent(),
+                Value<String?> outcomeCode = const Value.absent(),
+                Value<String?> reasonCode = const Value.absent(),
+                Value<bool?> opportunityExpired = const Value.absent(),
+                Value<String?> attemptReservationStatus = const Value.absent(),
+                Value<int?> attemptCount = const Value.absent(),
+                Value<int?> eligiblePendingTaskCount = const Value.absent(),
+                Value<String?> contentProviderId = const Value.absent(),
+                Value<String?> contentCategory = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<String?> errorType = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReminderExecutionEventsCompanion.insert(
+                eventId: eventId,
+                executionId: executionId,
+                opportunityKey: opportunityKey,
+                eventType: eventType,
+                occurredAtUtcMs: occurredAtUtcMs,
+                localDateKey: localDateKey,
+                windowId: windowId,
+                scheduledStartUtcMs: scheduledStartUtcMs,
+                originalExpiryUtcMs: originalExpiryUtcMs,
+                catchUpUntilUtcMs: catchUpUntilUtcMs,
+                evaluationAtUtcMs: evaluationAtUtcMs,
+                outcomeCode: outcomeCode,
+                reasonCode: reasonCode,
+                opportunityExpired: opportunityExpired,
+                attemptReservationStatus: attemptReservationStatus,
+                attemptCount: attemptCount,
+                eligiblePendingTaskCount: eligiblePendingTaskCount,
+                contentProviderId: contentProviderId,
+                contentCategory: contentCategory,
+                durationMs: durationMs,
+                errorType: errorType,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReminderExecutionEventsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ReminderExecutionEventsTable,
+      ReminderExecutionEvent,
+      $$ReminderExecutionEventsTableFilterComposer,
+      $$ReminderExecutionEventsTableOrderingComposer,
+      $$ReminderExecutionEventsTableAnnotationComposer,
+      $$ReminderExecutionEventsTableCreateCompanionBuilder,
+      $$ReminderExecutionEventsTableUpdateCompanionBuilder,
+      (
+        ReminderExecutionEvent,
+        BaseReferences<
+          _$AppDatabase,
+          $ReminderExecutionEventsTable,
+          ReminderExecutionEvent
+        >,
+      ),
+      ReminderExecutionEvent,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7615,4 +9786,9 @@ class $AppDatabaseManager {
       );
   $$ReminderWorkAttemptsTableTableManager get reminderWorkAttempts =>
       $$ReminderWorkAttemptsTableTableManager(_db, _db.reminderWorkAttempts);
+  $$ReminderExecutionEventsTableTableManager get reminderExecutionEvents =>
+      $$ReminderExecutionEventsTableTableManager(
+        _db,
+        _db.reminderExecutionEvents,
+      );
 }

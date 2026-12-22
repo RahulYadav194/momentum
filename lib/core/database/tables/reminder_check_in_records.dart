@@ -12,6 +12,8 @@ class ReminderCheckInRecords extends Table {
 
   IntColumn get opportunityExpiryUtcMs => integer().nullable()();
 
+  IntColumn get catchUpUntilUtcMs => integer().nullable()();
+
   TextColumn get decisionCode => text().nullable()();
 
   TextColumn get state => text()();

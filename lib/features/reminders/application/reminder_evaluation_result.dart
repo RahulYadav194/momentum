@@ -1,5 +1,6 @@
 import '../domain/reminder_check_in_record.dart';
 import '../domain/reminder_check_in_window.dart';
+import '../domain/reminder_decision.dart';
 
 enum ReminderEvaluationOutcome {
   globalDisabled,
@@ -20,6 +21,8 @@ class ReminderEvaluationItem {
     required this.outcome,
     this.window,
     this.record,
+    this.decisionReason,
+    this.eligiblePendingTaskCount,
     this.error,
     this.safeToRetry = false,
     this.retryUntilUtc,
@@ -28,6 +31,8 @@ class ReminderEvaluationItem {
   final ReminderEvaluationOutcome outcome;
   final ReminderCheckInWindow? window;
   final ReminderCheckInRecord? record;
+  final ReminderDecisionReason? decisionReason;
+  final int? eligiblePendingTaskCount;
   final Object? error;
   final bool safeToRetry;
   final DateTime? retryUntilUtc;

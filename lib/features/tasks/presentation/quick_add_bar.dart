@@ -70,7 +70,11 @@ class _QuickAddBarState extends ConsumerState<QuickAddBar> {
       _focusNode.unfocus();
       _controller.clear();
     } catch (error) {
-      setState(() => _errorMessage = error.toString());
+      setState(
+        () => _errorMessage = error is TaskPersistenceException
+            ? 'Could not save the task. Please try again.'
+            : error.toString(),
+      );
       _startErrorTimer();
     } finally {
       if (mounted) {

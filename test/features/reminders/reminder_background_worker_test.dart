@@ -4,8 +4,10 @@ import 'package:momentum/core/database/app_database.dart'
     hide ReminderCheckInRecord, Task;
 import 'package:momentum/features/reminders/application/reminder_background_worker.dart';
 import 'package:momentum/features/reminders/application/reminder_evaluation_coordinator.dart';
+import 'package:momentum/features/reminders/application/reminder_execution_diagnostics.dart';
 import 'package:momentum/features/reminders/application/reminder_notification_delivery_service.dart';
 import 'package:momentum/features/reminders/application/reminder_work_attempts.dart';
+import 'package:momentum/features/reminders/data/drift_reminder_execution_diagnostic_store.dart';
 import 'package:momentum/features/reminders/data/drift_reminder_repository.dart';
 import 'package:momentum/features/reminders/data/drift_reminder_work_attempt_store.dart';
 import 'package:momentum/features/reminders/data/reminder_notification_service.dart';
@@ -69,6 +71,7 @@ void main() {
                 repository: repository,
                 coordinator: coordinator,
                 clock: clock,
+                attemptStore: attemptStore,
               ),
               notificationService: _notificationService(),
               clock: clock,
@@ -94,6 +97,519 @@ void main() {
       expect(records, hasLength(1));
       expect(records.single.windowId, 'morning_overview');
       expect(records.single.decisionCode, 'no_pending_tasks');
+    },
+  );
+
+  test(
+    'records worker entry and disabled eligibility with one correlation',
+    () async {
+      final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 9, 5));
+      final DriftReminderExecutionDiagnosticStore diagnosticStore =
+          DriftReminderExecutionDiagnosticStore(database);
+      final ReminderBackgroundEvaluationWorker worker = _worker(
+        repository: repository,
+        attemptStore: attemptStore,
+        clock: clock,
+        taskRepository: taskRepository,
+        diagnosticStore: diagnosticStore,
+        nowUtc: () => clock.now().toUtc(),
+        executionIdFactory: () => 'execution-test',
+      );
+
+      final ReminderBackgroundWorkResult result = await worker.run(
+        _input('2026-12-06', 'morning_overview'),
+      );
+      final List<ReminderExecutionDiagnosticEvent> events =
+          await diagnosticStore.getForOpportunity(
+            localDateKey: '2026-12-06',
+            windowId: 'morning_overview',
+          );
+      final ReminderExecutionDiagnosticEvent entry = events.firstWhere(
+        (ReminderExecutionDiagnosticEvent event) =>
+            event.type == ReminderExecutionDiagnosticType.workerEntered,
+      );
+      final ReminderExecutionDiagnosticEvent eligibility = events.firstWhere(
+        (ReminderExecutionDiagnosticEvent event) =>
+            event.type ==
+            ReminderExecutionDiagnosticType.eligibilityEvaluationCompleted,
+      );
+      final ReminderExecutionDiagnosticEvent completed = events.lastWhere(
+        (ReminderExecutionDiagnosticEvent event) =>
+            event.type == ReminderExecutionDiagnosticType.workerCompleted,
+      );
+
+      expect(result.outcome, ReminderBackgroundWorkOutcome.succeeded);
+      expect(entry.occurredAtUtc, clock.now().toUtc());
+      expect(
+        entry.opportunityKey,
+        'momentum.reminder.2026-12-06.morning_overview',
+      );
+      expect(events.map((event) => event.executionId).toSet(), <String?>{
+        'execution-test',
+      });
+      expect(eligibility.reasonCode, 'reminders_disabled');
+      expect(completed.outcomeCode, 'succeeded');
+      expect(completed.reasonCode, 'reminders_disabled');
+    },
+  );
+
+  test(
+    'records a zero-count skip while WorkManager outcome stays successful',
+    () async {
+      await repository.setRemindersEnabled(true);
+      final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 9, 5));
+      final DriftReminderExecutionDiagnosticStore diagnosticStore =
+          DriftReminderExecutionDiagnosticStore(database);
+      final ReminderBackgroundEvaluationWorker worker = _worker(
+        repository: repository,
+        attemptStore: attemptStore,
+        clock: clock,
+        taskRepository: taskRepository,
+        diagnosticStore: diagnosticStore,
+        nowUtc: () => clock.now().toUtc(),
+      );
+
+      final ReminderBackgroundWorkResult result = await worker.run(
+        _input('2026-12-06', 'morning_overview'),
+      );
+      final List<ReminderExecutionDiagnosticEvent> events =
+          await diagnosticStore.getForOpportunity(
+            localDateKey: '2026-12-06',
+            windowId: 'morning_overview',
+          );
+      final ReminderExecutionDiagnosticEvent eligibility = events.firstWhere(
+        (ReminderExecutionDiagnosticEvent event) =>
+            event.type ==
+            ReminderExecutionDiagnosticType.eligibilityEvaluationCompleted,
+      );
+      final ReminderExecutionDiagnosticEvent completed = events.lastWhere(
+        (ReminderExecutionDiagnosticEvent event) =>
+            event.type == ReminderExecutionDiagnosticType.workerCompleted,
+      );
+
+      expect(result.outcome, ReminderBackgroundWorkOutcome.succeeded);
+      expect(eligibility.reasonCode, 'no_pending_tasks');
+      expect(eligibility.eligiblePendingTaskCount, 0);
+      expect(completed.outcomeCode, 'succeeded');
+      expect(completed.reasonCode, 'no_pending_tasks');
+    },
+  );
+
+  test('records an expired opportunity skip before evaluation', () async {
+    final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 9, 15));
+    final DriftReminderExecutionDiagnosticStore diagnosticStore =
+        DriftReminderExecutionDiagnosticStore(database);
+    final ReminderBackgroundEvaluationWorker worker = _worker(
+      repository: repository,
+      attemptStore: attemptStore,
+      clock: clock,
+      taskRepository: taskRepository,
+      diagnosticStore: diagnosticStore,
+      nowUtc: () => clock.now().toUtc(),
+    );
+
+    final ReminderBackgroundWorkResult result = await worker.run(
+      _input('2026-12-06', 'morning_overview'),
+    );
+    final List<ReminderExecutionDiagnosticEvent> events = await diagnosticStore
+        .getForOpportunity(
+          localDateKey: '2026-12-06',
+          windowId: 'morning_overview',
+        );
+    final ReminderExecutionDiagnosticEvent skip = events.firstWhere(
+      (ReminderExecutionDiagnosticEvent event) =>
+          event.type == ReminderExecutionDiagnosticType.deliverySkipped,
+    );
+
+    expect(result.outcome, ReminderBackgroundWorkOutcome.succeeded);
+    expect(skip.reasonCode, 'opportunity_expired_before_reservation');
+    expect(skip.opportunityExpired, isTrue);
+    expect(
+      events.where(
+        (ReminderExecutionDiagnosticEvent event) =>
+            event.type ==
+            ReminderExecutionDiagnosticType.eligibilityEvaluationStarted,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('late work delivers within the durable catch-up deadline', () async {
+    await repository.setRemindersEnabled(true);
+    taskRepository = FakeTaskRepository(
+      tasks: <Task>[
+        Task(
+          id: 'unplanned-pending',
+          title: 'unplanned-pending',
+          status: TaskStatus.pending,
+          priority: TaskPriority.medium,
+          createdAt: DateTime(2026, 1, 1),
+          updatedAt: DateTime(2026, 1, 1),
+        ),
+      ],
+    );
+    final int catchUpUntil = DateTime.utc(
+      2026,
+      12,
+      6,
+      15,
+    ).millisecondsSinceEpoch;
+    await attemptStore.prepareTarget(
+      localDateKey: '2026-12-06',
+      windowId: 'morning_overview',
+      scheduledStartUtcMs: DateTime.utc(2026, 12, 6, 9).millisecondsSinceEpoch,
+      originalExpiryUtcMs: DateTime.utc(
+        2026,
+        12,
+        6,
+        9,
+        15,
+      ).millisecondsSinceEpoch,
+      catchUpUntilUtcMs: catchUpUntil,
+      nowUtcMs: DateTime.utc(2026, 12, 6, 9, 20).millisecondsSinceEpoch,
+    );
+    final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 9, 20));
+    final FakeReminderNotificationAdapter adapter =
+        FakeReminderNotificationAdapter();
+
+    final ReminderBackgroundWorkResult result =
+        await _worker(
+          repository: repository,
+          attemptStore: attemptStore,
+          clock: clock,
+          taskRepository: taskRepository,
+          adapter: adapter,
+          localNow: DateTime(2026, 12, 6, 9, 20),
+        ).run(
+          _input(
+            '2026-12-06',
+            'morning_overview',
+            catchUpUntilUtcMs: catchUpUntil,
+          ),
+        );
+
+    expect(result.outcome, ReminderBackgroundWorkOutcome.succeeded);
+    expect(adapter.showCalls, 1);
+    expect(
+      await attemptStore.getOpportunityState(
+        localDateKey: '2026-12-06',
+        windowId: 'morning_overview',
+      ),
+      ReminderOpportunityState.platformAccepted,
+    );
+  });
+
+  test('legacy work input uses its durable catch-up deadline', () async {
+    await repository.setRemindersEnabled(true);
+    taskRepository.dispose();
+    taskRepository = FakeTaskRepository(
+      tasks: <Task>[
+        Task(
+          id: 'legacy-catch-up-pending',
+          title: 'legacy-catch-up-pending',
+          status: TaskStatus.pending,
+          priority: TaskPriority.medium,
+          createdAt: DateTime(2026, 1, 1),
+          updatedAt: DateTime(2026, 1, 1),
+        ),
+      ],
+    );
+    final int catchUpUntilUtcMs = DateTime.utc(
+      2026,
+      12,
+      6,
+      15,
+    ).millisecondsSinceEpoch;
+    await attemptStore.prepareTarget(
+      localDateKey: '2026-12-06',
+      windowId: 'morning_overview',
+      scheduledStartUtcMs: DateTime.utc(2026, 12, 6, 9).millisecondsSinceEpoch,
+      originalExpiryUtcMs: DateTime.utc(
+        2026,
+        12,
+        6,
+        9,
+        15,
+      ).millisecondsSinceEpoch,
+      catchUpUntilUtcMs: catchUpUntilUtcMs,
+      nowUtcMs: DateTime.utc(2026, 12, 6, 9, 20).millisecondsSinceEpoch,
+    );
+    final FakeReminderNotificationAdapter adapter =
+        FakeReminderNotificationAdapter();
+
+    final ReminderBackgroundWorkResult result = await _worker(
+      repository: repository,
+      attemptStore: attemptStore,
+      clock: _FixedClock(DateTime.utc(2026, 12, 6, 9, 20)),
+      taskRepository: taskRepository,
+      adapter: adapter,
+      localNow: DateTime(2026, 12, 6, 9, 20),
+    ).run(_input('2026-12-06', 'morning_overview'));
+
+    expect(result.outcome, ReminderBackgroundWorkOutcome.succeeded);
+    expect(adapter.showCalls, 1);
+    expect(
+      await attemptStore.getOpportunityState(
+        localDateKey: '2026-12-06',
+        windowId: 'morning_overview',
+      ),
+      ReminderOpportunityState.platformAccepted,
+    );
+  });
+
+  test('work is rejected at the exact catch-up deadline', () async {
+    await repository.setRemindersEnabled(true);
+    final int catchUpUntilUtcMs = DateTime.utc(
+      2026,
+      12,
+      6,
+      15,
+    ).millisecondsSinceEpoch;
+    await attemptStore.prepareTarget(
+      localDateKey: '2026-12-06',
+      windowId: 'morning_overview',
+      scheduledStartUtcMs: DateTime.utc(2026, 12, 6, 9).millisecondsSinceEpoch,
+      originalExpiryUtcMs: DateTime.utc(
+        2026,
+        12,
+        6,
+        9,
+        15,
+      ).millisecondsSinceEpoch,
+      catchUpUntilUtcMs: catchUpUntilUtcMs,
+      nowUtcMs: DateTime.utc(2026, 12, 6, 9, 20).millisecondsSinceEpoch,
+    );
+    taskRepository = FakeTaskRepository(
+      tasks: <Task>[
+        Task(
+          id: 'pending-at-deadline',
+          title: 'pending-at-deadline',
+          status: TaskStatus.pending,
+          priority: TaskPriority.medium,
+          createdAt: DateTime(2026, 1, 1),
+          updatedAt: DateTime(2026, 1, 1),
+        ),
+      ],
+    );
+    final FakeReminderNotificationAdapter adapter =
+        FakeReminderNotificationAdapter();
+    final ReminderBackgroundWorkResult result =
+        await _worker(
+          repository: repository,
+          attemptStore: attemptStore,
+          clock: _FixedClock(DateTime.utc(2026, 12, 6, 15)),
+          taskRepository: taskRepository,
+          adapter: adapter,
+          localNow: DateTime(2026, 12, 6, 15),
+        ).run(
+          _input(
+            '2026-12-06',
+            'morning_overview',
+            catchUpUntilUtcMs: catchUpUntilUtcMs,
+          ),
+        );
+
+    expect(result.outcome, ReminderBackgroundWorkOutcome.succeeded);
+    expect(adapter.showCalls, 0);
+    expect(
+      await attemptStore.getOpportunityState(
+        localDateKey: '2026-12-06',
+        windowId: 'morning_overview',
+      ),
+      ReminderOpportunityState.expired,
+    );
+  });
+
+  for (final int missedWindowCount in <int>[2, 3]) {
+    test(
+      '$missedWindowCount missed windows coalesce to one delivery',
+      () async {
+        await repository.setRemindersEnabled(true);
+        taskRepository.dispose();
+        taskRepository = FakeTaskRepository(
+          tasks: <Task>[
+            Task(
+              id: 'pending-coalesced',
+              title: 'pending-coalesced',
+              status: TaskStatus.pending,
+              priority: TaskPriority.medium,
+              createdAt: DateTime(2026, 1, 1),
+              updatedAt: DateTime(2026, 1, 1),
+            ),
+          ],
+        );
+        final List<(String, int)> missedWindows = <(String, int)>[
+          ('morning_overview', 9),
+          ('afternoon_progress', 10),
+          ('evening_progress', 11),
+        ].take(missedWindowCount).toList();
+        final int catchUpUntilUtcMs = DateTime.utc(
+          2026,
+          12,
+          6,
+          15,
+        ).millisecondsSinceEpoch;
+        for (final (String windowId, int hour) in missedWindows) {
+          final DateTime start = DateTime.utc(2026, 12, 6, hour);
+          await attemptStore.prepareTarget(
+            localDateKey: '2026-12-06',
+            windowId: windowId,
+            scheduledStartUtcMs: start.millisecondsSinceEpoch,
+            originalExpiryUtcMs: start
+                .add(const Duration(minutes: 15))
+                .millisecondsSinceEpoch,
+            catchUpUntilUtcMs: catchUpUntilUtcMs,
+            nowUtcMs: DateTime.utc(2026, 12, 6, 8).millisecondsSinceEpoch,
+          );
+        }
+        final DateTime futureStart = DateTime.utc(2026, 12, 6, 13);
+        await attemptStore.prepareTarget(
+          localDateKey: '2026-12-06',
+          windowId: 'day_wrap_up',
+          scheduledStartUtcMs: futureStart.millisecondsSinceEpoch,
+          originalExpiryUtcMs: futureStart
+              .add(const Duration(minutes: 15))
+              .millisecondsSinceEpoch,
+          catchUpUntilUtcMs: DateTime.utc(
+            2026,
+            12,
+            6,
+            19,
+          ).millisecondsSinceEpoch,
+          nowUtcMs: DateTime.utc(2026, 12, 6, 8).millisecondsSinceEpoch,
+        );
+        final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 12));
+        final DriftReminderExecutionDiagnosticStore diagnosticStore =
+            DriftReminderExecutionDiagnosticStore(database);
+        final FakeReminderNotificationAdapter adapter =
+            FakeReminderNotificationAdapter();
+        final ReminderBackgroundEvaluationWorker worker = _worker(
+          repository: repository,
+          attemptStore: attemptStore,
+          clock: clock,
+          taskRepository: taskRepository,
+          adapter: adapter,
+          diagnosticStore: diagnosticStore,
+          localNow: DateTime(2026, 12, 6, 12),
+        );
+        final (String primaryWindowId, int primaryHour) = missedWindows.first;
+        final DateTime primaryStart = DateTime.utc(2026, 12, 6, primaryHour);
+
+        final ReminderBackgroundWorkResult primaryResult = await worker.run(
+          _input(
+            '2026-12-06',
+            primaryWindowId,
+            scheduledStartUtc: primaryStart,
+            catchUpUntilUtcMs: catchUpUntilUtcMs,
+          ),
+        );
+
+        expect(primaryResult.outcome, ReminderBackgroundWorkOutcome.succeeded);
+        expect(adapter.showCalls, 1);
+        expect(
+          await attemptStore.getOpportunityState(
+            localDateKey: '2026-12-06',
+            windowId: 'day_wrap_up',
+          ),
+          ReminderOpportunityState.pending,
+        );
+        for (final (String windowId, int hour) in missedWindows.skip(1)) {
+          final DateTime start = DateTime.utc(2026, 12, 6, hour);
+          expect(
+            await attemptStore.getOpportunityState(
+              localDateKey: '2026-12-06',
+              windowId: windowId,
+            ),
+            ReminderOpportunityState.superseded,
+          );
+          final List<ReminderExecutionDiagnosticEvent> events =
+              await diagnosticStore.getForOpportunity(
+                localDateKey: '2026-12-06',
+                windowId: windowId,
+              );
+          final ReminderExecutionDiagnosticEvent skip = events.singleWhere(
+            (ReminderExecutionDiagnosticEvent event) =>
+                event.type == ReminderExecutionDiagnosticType.deliverySkipped,
+          );
+          expect(skip.reasonCode, 'coalesced_into_$primaryWindowId');
+          expect(skip.scheduledStartUtcMs, start.millisecondsSinceEpoch);
+          expect(skip.catchUpUntilUtcMs, catchUpUntilUtcMs);
+          expect(
+            skip.originalExpiryUtcMs,
+            start.add(const Duration(minutes: 15)).millisecondsSinceEpoch,
+          );
+
+          final ReminderBackgroundWorkResult siblingResult = await worker.run(
+            _input(
+              '2026-12-06',
+              windowId,
+              scheduledStartUtc: start,
+              catchUpUntilUtcMs: catchUpUntilUtcMs,
+            ),
+          );
+          expect(siblingResult.completionReason, 'opportunity_coalesced');
+          expect(adapter.showCalls, 1);
+        }
+      },
+    );
+  }
+
+  test(
+    'persists worker entry when headless dependencies fail to initialize',
+    () async {
+      final DriftReminderExecutionDiagnosticStore diagnosticStore =
+          DriftReminderExecutionDiagnosticStore(database);
+      int diagnosticCloseCalls = 0;
+      final ReminderBackgroundEvaluationWorker worker =
+          ReminderBackgroundEvaluationWorker(
+            openDiagnosticConnection: () async =>
+                ReminderExecutionDiagnosticConnection(
+                  store: diagnosticStore,
+                  close: () async => diagnosticCloseCalls++,
+                ),
+            openDependenciesWithDiagnostics: (_) async =>
+                throw StateError('dependency initialization failed'),
+            nowUtc: () => DateTime.utc(2026, 12, 6, 9, 5),
+          );
+
+      final ReminderBackgroundWorkResult result = await worker.run(
+        _input('2026-12-06', 'morning_overview'),
+      );
+      final List<ReminderExecutionDiagnosticEvent> events =
+          await diagnosticStore.getForOpportunity(
+            localDateKey: '2026-12-06',
+            windowId: 'morning_overview',
+          );
+
+      expect(result.outcome, ReminderBackgroundWorkOutcome.terminalFailure);
+      expect(
+        events.map((ReminderExecutionDiagnosticEvent event) => event.type),
+        containsAll(<ReminderExecutionDiagnosticType>[
+          ReminderExecutionDiagnosticType.workerEntered,
+          ReminderExecutionDiagnosticType.dependenciesReady,
+          ReminderExecutionDiagnosticType.workerCompleted,
+        ]),
+      );
+      expect(
+        events
+            .firstWhere(
+              (ReminderExecutionDiagnosticEvent event) =>
+                  event.type ==
+                  ReminderExecutionDiagnosticType.dependenciesReady,
+            )
+            .outcomeCode,
+        'failed',
+      );
+      expect(
+        events
+            .lastWhere(
+              (ReminderExecutionDiagnosticEvent event) =>
+                  event.type == ReminderExecutionDiagnosticType.workerCompleted,
+            )
+            .outcomeCode,
+        'terminalFailure',
+      );
+      expect(diagnosticCloseCalls, 1);
     },
   );
 
@@ -518,10 +1034,6 @@ void main() {
     final record = evaluation.items
         .firstWhere((item) => item.window?.id == 'morning_overview')
         .record!;
-    await deliveryService.deliverPersisted(
-      localDateKey: record.localDateKey,
-      windowId: record.windowId,
-    );
 
     final ReminderBackgroundEvaluationWorker worker =
         ReminderBackgroundEvaluationWorker(
@@ -536,8 +1048,16 @@ void main() {
           ),
         );
     await worker.run(_input('2026-12-06', 'morning_overview'));
+    await deliveryService.deliverPersisted(
+      localDateKey: record.localDateKey,
+      windowId: record.windowId,
+    );
 
     expect(adapter.showCalls, 1);
+    expect(
+      adapter.lastBody,
+      'You have 1 task pending. Let\'s plan a productive day!',
+    );
     expect(
       (await repository.getCheckInRecord(
         localDateKey: '2026-12-06',
@@ -735,11 +1255,16 @@ ReminderBackgroundEvaluationWorker _worker({
   required FakeTaskRepository taskRepository,
   Future<void> Function(String runningUniqueName)? reconcile,
   FakeReminderNotificationAdapter? adapter,
+  ReminderExecutionDiagnosticStore? diagnosticStore,
+  DateTime Function()? nowUtc,
+  String Function()? executionIdFactory,
+  DateTime? localNow,
 }) {
   final ReminderEvaluationCoordinator coordinator = _coordinator(
     repository: repository,
     clock: clock,
     tasks: taskRepository,
+    localNow: localNow,
   );
   return ReminderBackgroundEvaluationWorker(
     openDependencies: () async => ReminderBackgroundWorkDependencies(
@@ -749,13 +1274,17 @@ ReminderBackgroundEvaluationWorker _worker({
         repository: repository,
         coordinator: coordinator,
         clock: clock,
+        attemptStore: attemptStore,
         adapter: adapter,
       ),
       notificationService: _notificationService(adapter: adapter),
       clock: clock,
       reconcile: reconcile ?? (_) async {},
       close: () async {},
+      diagnosticStore: diagnosticStore,
     ),
+    nowUtc: nowUtc,
+    executionIdFactory: executionIdFactory,
   );
 }
 
@@ -763,12 +1292,14 @@ ReminderNotificationDeliveryService _deliveryService({
   required DriftReminderRepository repository,
   required ReminderEvaluationCoordinator coordinator,
   required ReminderEvaluationClock clock,
+  DriftReminderWorkAttemptStore? attemptStore,
   FakeReminderNotificationAdapter? adapter,
 }) => ReminderNotificationDeliveryService(
   reminderRepository: repository,
   coordinator: coordinator,
   notificationService: _notificationService(adapter: adapter),
   clock: clock,
+  attemptStore: attemptStore,
 );
 
 ReminderNotificationService _notificationService({
@@ -789,17 +1320,24 @@ ReminderEvaluationCoordinator _coordinator({
   required DriftReminderRepository repository,
   required ReminderEvaluationClock clock,
   required FakeTaskRepository tasks,
+  DateTime? localNow,
 }) => ReminderEvaluationCoordinator(
   reminderRepository: repository,
   taskRepository: tasks,
   clock: clock,
   timezoneResolver: _FixedTimezoneResolver(
-    _FixedTimezone(localNow: DateTime(2026, 12, 6, 9, 5)),
+    _FixedTimezone(localNow: localNow ?? DateTime(2026, 12, 6, 9, 5)),
   ),
 );
 
-Map<String, dynamic> _input(String localDateKey, String windowId) {
-  final DateTime start = DateTime.parse('${localDateKey}T09:00:00Z');
+Map<String, dynamic> _input(
+  String localDateKey,
+  String windowId, {
+  int? catchUpUntilUtcMs,
+  DateTime? scheduledStartUtc,
+}) {
+  final DateTime start =
+      scheduledStartUtc ?? DateTime.parse('${localDateKey}T09:00:00Z');
   return <String, dynamic>{
     'localDateKey': localDateKey,
     'windowId': windowId,
@@ -807,6 +1345,7 @@ Map<String, dynamic> _input(String localDateKey, String windowId) {
     'originalExpiryUtcMs': start
         .add(const Duration(minutes: 15))
         .millisecondsSinceEpoch,
+    if (catchUpUntilUtcMs != null) 'catchUpUntilUtcMs': catchUpUntilUtcMs,
   };
 }
 
@@ -916,6 +1455,7 @@ class _CommitThenThrowRepository extends DriftReminderRepository {
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     int? opportunityExpiryUtcMs,
+    int? catchUpUntilUtcMs,
     required ReminderDecisionReason decisionCode,
   }) async {
     claimCalls++;
@@ -925,6 +1465,7 @@ class _CommitThenThrowRepository extends DriftReminderRepository {
       windowMinuteOfDay: windowMinuteOfDay,
       evaluatedAtUtcMs: evaluatedAtUtcMs,
       opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+      catchUpUntilUtcMs: catchUpUntilUtcMs,
       decisionCode: decisionCode,
     );
     throw StateError('commit response was lost');
@@ -933,11 +1474,18 @@ class _CommitThenThrowRepository extends DriftReminderRepository {
 
 class _FailingAttemptStore implements ReminderWorkAttemptStore {
   @override
+  Future<ReminderOpportunityState?> getOpportunityState({
+    required String localDateKey,
+    required String windowId,
+  }) async => null;
+
+  @override
   Future<ReminderWorkAttemptTarget> prepareTarget({
     required String localDateKey,
     required String windowId,
     required int scheduledStartUtcMs,
     required int originalExpiryUtcMs,
+    int? catchUpUntilUtcMs,
     required int nowUtcMs,
   }) async => throw StateError('attempt preparation failed');
 
@@ -946,6 +1494,14 @@ class _FailingAttemptStore implements ReminderWorkAttemptStore {
     required ReminderWorkAttemptTarget target,
     required int nowUtcMs,
   }) async => throw StateError('attempt reservation could not be persisted');
+
+  @override
+  Future<void> setOpportunityState({
+    required ReminderWorkAttemptTarget target,
+    required ReminderOpportunityState state,
+    required int nowUtcMs,
+    String? coalescedIntoWindowId,
+  }) async {}
 
   @override
   Future<void> finishExecution({

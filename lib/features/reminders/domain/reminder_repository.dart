@@ -32,6 +32,7 @@ abstract class ReminderRepository {
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     int? opportunityExpiryUtcMs,
+    int? catchUpUntilUtcMs,
   });
   Future<ReminderDecisionPersistenceResult> claimAndRecordDecision({
     required String localDateKey,
@@ -39,6 +40,7 @@ abstract class ReminderRepository {
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     int? opportunityExpiryUtcMs,
+    int? catchUpUntilUtcMs,
     required ReminderDecisionReason decisionCode,
   });
   Future<ReminderCheckInRecord> updateDecision({

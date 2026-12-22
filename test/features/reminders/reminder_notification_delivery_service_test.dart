@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:momentum/core/database/app_database.dart'
     hide ReminderCheckInRecord, Task;
 import 'package:momentum/features/reminders/application/reminder_evaluation_coordinator.dart';
+import 'package:momentum/features/reminders/application/reminder_execution_diagnostics.dart';
+import 'package:momentum/features/reminders/application/reminder_notification_content.dart';
 import 'package:momentum/features/reminders/application/reminder_notification_delivery_service.dart';
 import 'package:momentum/features/reminders/data/drift_reminder_repository.dart';
 import 'package:momentum/features/reminders/data/reminder_notification_service.dart';
@@ -35,7 +37,9 @@ void main() {
   late FakeReminderNotificationAdapter adapter;
   late ReminderNotificationDeliveryService service;
 
-  ReminderNotificationDeliveryService buildService() {
+  ReminderNotificationDeliveryService buildService({
+    ReminderNotificationContentProvider? contentProvider,
+  }) {
     final ReminderEvaluationCoordinator coordinator =
         ReminderEvaluationCoordinator(
           reminderRepository: repository,
@@ -48,6 +52,7 @@ void main() {
       coordinator: coordinator,
       notificationService: ReminderNotificationService(adapter),
       clock: clock,
+      contentProvider: contentProvider,
     );
   }
 
@@ -94,13 +99,119 @@ void main() {
       localDateKey: dateKey,
       windowId: windowId,
     );
+    final duplicateOutcome = await service.deliverPersisted(
+      localDateKey: dateKey,
+      windowId: windowId,
+    );
 
     expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
+    expect(duplicateOutcome, ReminderNotificationDeliveryOutcome.notEligible);
     expect(adapter.showCalls, 1);
     final record = await getRecord();
     expect(record?.state, ReminderCheckInState.acceptedByPlatform);
     expect(record?.attemptCount, 1);
     expect(record?.platformAcceptedAtUtcMs, clock.now().millisecondsSinceEpoch);
+  });
+
+  test(
+    'diagnostics correlate content and platform acceptance without content text',
+    () async {
+      await seedEligible();
+      final _MemoryDiagnosticStore diagnosticStore = _MemoryDiagnosticStore();
+      final ReminderExecutionDiagnosticSession diagnostics = _diagnostics(
+        diagnosticStore,
+        localDateKey: dateKey,
+        windowId: windowId,
+      );
+
+      final outcome = await service.deliverPersisted(
+        localDateKey: dateKey,
+        windowId: windowId,
+        diagnostics: diagnostics,
+      );
+
+      expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
+      expect(
+        diagnosticStore.events.map((event) => event.type),
+        containsAll(<ReminderExecutionDiagnosticType>[
+          ReminderExecutionDiagnosticType.deliveryStarted,
+          ReminderExecutionDiagnosticType.notificationContentSelected,
+          ReminderExecutionDiagnosticType.platformSubmissionStarted,
+          ReminderExecutionDiagnosticType.platformAccepted,
+        ]),
+      );
+      final ReminderExecutionDiagnosticEvent content = diagnosticStore.events
+          .firstWhere(
+            (ReminderExecutionDiagnosticEvent event) =>
+                event.type ==
+                ReminderExecutionDiagnosticType.notificationContentSelected,
+          );
+      expect(content.contentProviderId, 'rule_based_v1');
+      expect(content.contentCategory, 'taskCount');
+      expect(content.eligiblePendingTaskCount, 1);
+      expect(
+        diagnosticStore.events.every(
+          (ReminderExecutionDiagnosticEvent event) =>
+              event.executionId == 'delivery-test' &&
+              event.opportunityKey == 'momentum.reminder.$dateKey.$windowId',
+        ),
+        isTrue,
+      );
+      expect(
+        diagnosticStore.events
+            .map((ReminderExecutionDiagnosticEvent event) => event.toJson())
+            .toString(),
+        isNot(contains('Private task title')),
+      );
+    },
+  );
+
+  test(
+    'records platform submission failure without claiming acceptance',
+    () async {
+      await seedEligible();
+      adapter.showError = StateError('platform response lost');
+      final _MemoryDiagnosticStore diagnosticStore = _MemoryDiagnosticStore();
+
+      final outcome = await service.deliverPersisted(
+        localDateKey: dateKey,
+        windowId: windowId,
+        diagnostics: _diagnostics(
+          diagnosticStore,
+          localDateKey: dateKey,
+          windowId: windowId,
+        ),
+      );
+
+      expect(outcome, ReminderNotificationDeliveryOutcome.outcomeUnknown);
+      expect(
+        diagnosticStore.events.map((event) => event.type),
+        contains(ReminderExecutionDiagnosticType.platformFailed),
+      );
+      expect(
+        diagnosticStore.events.map((event) => event.type),
+        isNot(contains(ReminderExecutionDiagnosticType.platformAccepted)),
+      );
+    },
+  );
+
+  test('diagnostic persistence failure does not block delivery', () async {
+    await seedEligible();
+    final _MemoryDiagnosticStore diagnosticStore = _MemoryDiagnosticStore()
+      ..failWrites = true;
+
+    final outcome = await service.deliverPersisted(
+      localDateKey: dateKey,
+      windowId: windowId,
+      diagnostics: _diagnostics(
+        diagnosticStore,
+        localDateKey: dateKey,
+        windowId: windowId,
+      ),
+    );
+
+    expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
+    expect(adapter.showCalls, 1);
   });
 
   test('does not deliver when the ledger has no decision', () async {
@@ -365,6 +476,24 @@ void main() {
     expect((await getRecord())?.lastErrorCode, 'quiet_hours');
   });
 
+  test('quiet hours enabled during preflight suppress submission', () async {
+    await seedEligible();
+    adapter.onCapabilityRead = () => repository.setQuietHours(
+      enabled: true,
+      startMinute: 540,
+      endMinute: 600,
+    );
+
+    final outcome = await service.deliverPersisted(
+      localDateKey: dateKey,
+      windowId: windowId,
+    );
+
+    expect(outcome, ReminderNotificationDeliveryOutcome.blocked);
+    expect(adapter.showCalls, 0);
+    expect((await getRecord())?.lastErrorCode, 'quiet_hours');
+  });
+
   test('no currently eligible task suppresses delivery', () async {
     await seedEligible();
     taskRepository.dispose();
@@ -380,6 +509,66 @@ void main() {
     expect(adapter.showCalls, 0);
     expect((await getRecord())?.lastErrorCode, 'no_pending_tasks');
   });
+
+  test('uses the freshly revalidated pending task count', () async {
+    await seedEligible();
+    adapter.onCapabilityRead = () async {
+      taskRepository.replaceTasks(<Task>[
+        _pendingTask(id: 'first'),
+        _pendingTask(id: 'second'),
+      ]);
+    };
+
+    final outcome = await service.deliverPersisted(
+      localDateKey: dateKey,
+      windowId: windowId,
+    );
+
+    expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
+    expect(adapter.lastBody, contains('2 tasks pending'));
+    expect(adapter.showCalls, 1);
+  });
+
+  test('zero tasks at final validation suppresses delivery', () async {
+    await seedEligible();
+    adapter.onCapabilityRead = () async {
+      taskRepository.replaceTasks(<Task>[
+        _pendingTask(
+          id: 'completed-at-preflight',
+          status: TaskStatus.completed,
+        ),
+      ]);
+    };
+
+    final outcome = await service.deliverPersisted(
+      localDateKey: dateKey,
+      windowId: windowId,
+    );
+
+    expect(outcome, ReminderNotificationDeliveryOutcome.blocked);
+    expect(adapter.showCalls, 0);
+    expect((await getRecord())?.lastErrorCode, 'no_pending_tasks');
+  });
+
+  test(
+    'provider failure uses deterministic content and still delivers',
+    () async {
+      await seedEligible();
+      service = buildService(contentProvider: _FailingContentProvider());
+
+      final outcome = await service.deliverPersisted(
+        localDateKey: dateKey,
+        windowId: windowId,
+      );
+
+      expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
+      expect(
+        adapter.lastBody,
+        'You have 1 task pending. Let\'s plan a productive day!',
+      );
+      expect(adapter.showCalls, 1);
+    },
+  );
 
   test('completed archived and soft-deleted tasks do not qualify', () async {
     await seedEligible();
@@ -472,7 +661,7 @@ void main() {
     },
   );
 
-  test('notification text is generic and identifiers are stable', () async {
+  test('notification includes count without exposing task details', () async {
     await seedEligible();
 
     final outcome = await service.deliverPersisted(
@@ -481,14 +670,8 @@ void main() {
     );
 
     expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
-    expect(
-      adapter.lastTitle,
-      ReminderNotificationDeliveryService.notificationTitle,
-    );
-    expect(
-      adapter.lastBody,
-      ReminderNotificationDeliveryService.notificationBody,
-    );
+    expect(adapter.lastTitle, 'A quick Momentum check-in');
+    expect(adapter.lastBody, contains('1 task pending'));
     expect(adapter.lastTitle, isNot(contains('Private task title')));
     expect(adapter.lastBody, isNot(contains('Private goal name')));
     expect(
@@ -500,6 +683,54 @@ void main() {
       ReminderNotificationDeliveryService.notificationIdFor(dateKey, windowId),
     );
   });
+}
+
+ReminderExecutionDiagnosticSession _diagnostics(
+  ReminderExecutionDiagnosticStore store, {
+  required String localDateKey,
+  required String windowId,
+}) => ReminderExecutionDiagnosticSession(
+  store: store,
+  executionId: 'delivery-test',
+  localDateKey: localDateKey,
+  windowId: windowId,
+  scheduledStartUtcMs: DateTime.utc(2026, 12, 6, 9).millisecondsSinceEpoch,
+  originalExpiryUtcMs: DateTime.utc(2026, 12, 6, 9, 15).millisecondsSinceEpoch,
+  nowUtc: () => DateTime.utc(2026, 12, 6, 9, 6),
+);
+
+class _MemoryDiagnosticStore implements ReminderExecutionDiagnosticStore {
+  final List<ReminderExecutionDiagnosticEvent> events =
+      <ReminderExecutionDiagnosticEvent>[];
+  bool failWrites = false;
+
+  @override
+  Future<void> record(ReminderExecutionDiagnosticEvent event) async {
+    if (failWrites) throw StateError('diagnostics unavailable');
+    events.add(event);
+  }
+
+  @override
+  Future<List<ReminderExecutionDiagnosticEvent>> getForOpportunity({
+    required String localDateKey,
+    required String windowId,
+    int limit = 100,
+  }) async => events
+      .where(
+        (ReminderExecutionDiagnosticEvent event) =>
+            event.localDateKey == localDateKey && event.windowId == windowId,
+      )
+      .take(limit)
+      .toList();
+}
+
+class _FailingContentProvider implements ReminderNotificationContentProvider {
+  @override
+  Future<ReminderNotificationContent> createContent(
+    ReminderNotificationContext context,
+  ) async {
+    throw StateError('content unavailable');
+  }
 }
 
 Task _pendingTask({

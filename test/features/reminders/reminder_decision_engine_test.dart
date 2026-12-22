@@ -85,7 +85,7 @@ void main() {
     expect(decision.completedTaskCount, 0);
   });
 
-  test('does not notify when there are no tasks planned today', () {
+  test('does not notify when there are no qualifying pending tasks', () {
     final ReminderDecision decision = engine.decide(
       now: now,
       window: morningWindow,
@@ -194,7 +194,7 @@ void main() {
     expect(decision.completedTaskCount, 0);
   });
 
-  test('excludes tasks planned for a different date', () {
+  test('includes overdue tasks but excludes future-planned tasks', () {
     final ReminderDecision decision = engine.decide(
       now: now,
       window: morningWindow,
@@ -206,23 +206,28 @@ void main() {
       quietHoursEligible: true,
     );
 
-    expect(decision.shouldNotify, isFalse);
-    expect(decision.eligiblePendingTaskCount, 0);
+    expect(decision.shouldNotify, isTrue);
+    expect(decision.eligiblePendingTaskCount, 1);
   });
 
-  test('does not use Due Date as a substitute for Plan Date', () {
-    final ReminderDecision decision = engine.decide(
-      now: now,
-      window: morningWindow,
-      tasks: <Task>[makeTask(id: 'due-today', dueDate: DateTime(2026, 12, 6))],
-      alreadyNotified: false,
-      quietHoursEligible: true,
-    );
+  test(
+    'counts unplanned pending tasks without using due date as eligibility',
+    () {
+      final ReminderDecision decision = engine.decide(
+        now: now,
+        window: morningWindow,
+        tasks: <Task>[
+          makeTask(id: 'due-today', dueDate: DateTime(2026, 12, 6)),
+        ],
+        alreadyNotified: false,
+        quietHoursEligible: true,
+      );
 
-    expect(decision.shouldNotify, isFalse);
-    expect(decision.reason, ReminderDecisionReason.noPendingTasks);
-    expect(decision.eligiblePendingTaskCount, 0);
-  });
+      expect(decision.shouldNotify, isTrue);
+      expect(decision.reason, ReminderDecisionReason.eligible);
+      expect(decision.eligiblePendingTaskCount, 1);
+    },
+  );
 
   test('suppresses an already notified check-in', () {
     final ReminderDecision decision = engine.decide(
@@ -280,7 +285,7 @@ void main() {
     expect(decision.reasonCode, 'quiet_hours');
   });
 
-  test('compares local calendar dates across midnight boundaries', () {
+  test('includes overdue tasks when the local civil date advances', () {
     final ReminderDecision atMidnight = engine.decide(
       now: DateTime(2026, 12, 7),
       window: morningWindow,
@@ -293,7 +298,7 @@ void main() {
     );
 
     expect(atMidnight.shouldNotify, isTrue);
-    expect(atMidnight.eligiblePendingTaskCount, 1);
+    expect(atMidnight.eligiblePendingTaskCount, 2);
   });
 
   test('returns an equal decision for identical inputs', () {

@@ -8,6 +8,7 @@ class FakeReminderNotificationAdapter implements ReminderNotificationAdapter {
     this.capabilityError,
     this.showError,
     this.onShow,
+    this.onCapabilityRead,
   }) : capability =
            capability ??
            const ReminderNotificationCapability(
@@ -22,6 +23,7 @@ class FakeReminderNotificationAdapter implements ReminderNotificationAdapter {
   Object? capabilityError;
   Object? showError;
   Future<void> Function()? onShow;
+  Future<void> Function()? onCapabilityRead;
   int initializeCalls = 0;
   int capabilityReads = 0;
   int permissionRequests = 0;
@@ -39,6 +41,7 @@ class FakeReminderNotificationAdapter implements ReminderNotificationAdapter {
   @override
   Future<ReminderNotificationCapability> getCapability() async {
     capabilityReads++;
+    await onCapabilityRead?.call();
     final Object? error = capabilityError;
     if (error != null) {
       throw error;

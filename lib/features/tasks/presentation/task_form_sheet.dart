@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../goals/data/goal_providers.dart';
 import '../../goals/domain/goal.dart';
 import '../domain/task.dart';
+import '../domain/task_repository.dart';
 
 /// A bottom sheet for creating or editing a task.
 class TaskFormSheet extends ConsumerStatefulWidget {
@@ -102,7 +103,9 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
       if (mounted) {
         setState(() {
           _isSaving = false;
-          _errorMessage = error.toString();
+          _errorMessage = error is TaskPersistenceException
+              ? 'Could not save the task. Please try again.'
+              : error.toString();
         });
       }
     }

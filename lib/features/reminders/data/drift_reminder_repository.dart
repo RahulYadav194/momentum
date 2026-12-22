@@ -200,6 +200,7 @@ class DriftReminderRepository implements ReminderRepository {
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     int? opportunityExpiryUtcMs,
+    int? catchUpUntilUtcMs,
   }) async {
     final domain.ReminderCheckInRecord proposed =
         domain.ReminderCheckInRecord.claim(
@@ -208,6 +209,7 @@ class DriftReminderRepository implements ReminderRepository {
           windowMinuteOfDay: windowMinuteOfDay,
           evaluatedAtUtcMs: evaluatedAtUtcMs,
           opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+          catchUpUntilUtcMs: catchUpUntilUtcMs,
         );
 
     return _database.transaction(() async {
@@ -250,6 +252,7 @@ class DriftReminderRepository implements ReminderRepository {
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     int? opportunityExpiryUtcMs,
+    int? catchUpUntilUtcMs,
     required ReminderDecisionReason decisionCode,
   }) async {
     _validateOpportunityKey(localDateKey, windowId);
@@ -259,6 +262,7 @@ class DriftReminderRepository implements ReminderRepository {
       windowMinuteOfDay: windowMinuteOfDay,
       evaluatedAtUtcMs: evaluatedAtUtcMs,
       opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+      catchUpUntilUtcMs: catchUpUntilUtcMs,
       decisionCode: decisionCode,
       state: decisionCode == ReminderDecisionReason.eligible
           ? domain.ReminderCheckInState.ready
@@ -424,9 +428,12 @@ class DriftReminderRepository implements ReminderRepository {
                     ReminderDecisionReason.eligible.code,
                   ) &
                   record.attemptCount.equals(0) &
-                  record.opportunityExpiryUtcMs.isBiggerThanValue(
-                    attemptedAtUtcMs,
-                  ),
+                  (record.opportunityExpiryUtcMs.isBiggerThanValue(
+                        attemptedAtUtcMs,
+                      ) |
+                      record.catchUpUntilUtcMs.isBiggerThanValue(
+                        attemptedAtUtcMs,
+                      )),
             ))
             .write(
               db.ReminderCheckInRecordsCompanion(
@@ -636,6 +643,7 @@ class DriftReminderRepository implements ReminderRepository {
       windowMinuteOfDay: record.windowMinuteOfDay,
       evaluatedAtUtcMs: record.evaluatedAtUtcMs,
       opportunityExpiryUtcMs: Value(record.opportunityExpiryUtcMs),
+      catchUpUntilUtcMs: Value(record.catchUpUntilUtcMs),
       decisionCode: Value(record.decisionCode?.code),
       state: record.state.code,
       attemptCount: record.attemptCount,
@@ -715,6 +723,7 @@ class DriftReminderRepository implements ReminderRepository {
       windowMinuteOfDay: row.windowMinuteOfDay,
       evaluatedAtUtcMs: row.evaluatedAtUtcMs,
       opportunityExpiryUtcMs: row.opportunityExpiryUtcMs,
+      catchUpUntilUtcMs: row.catchUpUntilUtcMs,
       decisionCode: domain.reminderDecisionReasonFromCode(row.decisionCode),
       state: domain.ReminderCheckInState.fromCode(row.state),
       attemptCount: row.attemptCount,

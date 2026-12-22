@@ -252,7 +252,7 @@ void main() {
       final AppDatabase database = AppDatabase(_versionFiveDatabase());
       addTearDown(database.close);
 
-      expect(database.schemaVersion, 10);
+      expect(database.schemaVersion, 13);
       final tasks = await database.select(database.tasks).get();
       expect(tasks, hasLength(3));
       expect(tasks.map((task) => task.goalId), everyElement(isNull));
@@ -321,7 +321,7 @@ void main() {
     final AppDatabase database = AppDatabase(_versionSixDatabase());
     addTearDown(database.close);
 
-    expect(database.schemaVersion, 10);
+    expect(database.schemaVersion, 13);
     final task = await database.select(database.tasks).getSingle();
     expect(task.id, 'preserved-v6');
     expect(task.goalId, 'preserved-goal-v6');
@@ -381,7 +381,7 @@ void main() {
     final AppDatabase database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
 
-    expect(database.schemaVersion, 10);
+    expect(database.schemaVersion, 13);
     expect(await database.select(database.tasks).get(), isEmpty);
     expect(await database.select(database.goals).get(), isEmpty);
     expect(await database.select(database.taskHistoryEvents).get(), isEmpty);
@@ -408,7 +408,7 @@ void main() {
           .select(database.reminderCheckInRecords)
           .getSingle();
 
-      expect(database.schemaVersion, 10);
+      expect(database.schemaVersion, 13);
       expect(record.localDateKey, '2026-12-06');
       expect(record.windowId, 'morning_overview');
       expect(record.decisionCode, 'eligible');
@@ -417,8 +417,71 @@ void main() {
       expect(
         (await database.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        10,
+        13,
       );
+    },
+  );
+
+  test(
+    'v11 migration adds catch-up fields without rewriting reminder records',
+    () async {
+      final AppDatabase database = AppDatabase(_versionElevenDatabase());
+      addTearDown(database.close);
+
+      final checkIn = await database
+          .select(database.reminderCheckInRecords)
+          .getSingle();
+      expect(checkIn.localDateKey, '2026-12-06');
+      expect(checkIn.windowId, 'morning_overview');
+      expect(checkIn.opportunityExpiryUtcMs, 1796558400000);
+      expect(checkIn.catchUpUntilUtcMs, isNull);
+
+      final attempt = await database
+          .select(database.reminderWorkAttempts)
+          .getSingle();
+      expect(attempt.localDateKey, '2026-12-06');
+      expect(attempt.windowId, 'morning_overview');
+      expect(attempt.scheduledStartUtcMs, 1796557500000);
+      expect(attempt.originalExpiryUtcMs, 1796558400000);
+      expect(attempt.attemptCount, 0);
+      expect(attempt.catchUpUntilUtcMs, isNull);
+      expect(attempt.opportunityState, 'pending');
+      expect(attempt.coalescedIntoWindowId, isNull);
+
+      final event = await database
+          .select(database.reminderExecutionEvents)
+          .getSingle();
+      expect(event.eventId, 'preserved-v11-event');
+      expect(event.opportunityKey, '2026-12-06:morning_overview');
+      expect(event.catchUpUntilUtcMs, isNull);
+      expect(database.schemaVersion, 13);
+    },
+  );
+
+  test(
+    'v11 migration resumes when some catch-up columns already exist',
+    () async {
+      final AppDatabase database = AppDatabase(
+        _versionElevenDatabase(partiallyMigrated: true),
+      );
+      addTearDown(database.close);
+
+      final checkIn = await database
+          .select(database.reminderCheckInRecords)
+          .getSingle();
+      final attempt = await database
+          .select(database.reminderWorkAttempts)
+          .getSingle();
+      final event = await database
+          .select(database.reminderExecutionEvents)
+          .getSingle();
+
+      expect(checkIn.catchUpUntilUtcMs, isNull);
+      expect(attempt.catchUpUntilUtcMs, isNull);
+      expect(attempt.opportunityState, 'pending');
+      expect(attempt.coalescedIntoWindowId, isNull);
+      expect(event.catchUpUntilUtcMs, isNull);
+      expect(database.schemaVersion, 13);
     },
   );
 
@@ -463,9 +526,14 @@ void main() {
       ];
 
       sqliteDatabase.execute('DROP TABLE reminder_work_attempts');
+      sqliteDatabase.execute('DROP TABLE reminder_execution_events');
       sqliteDatabase.execute(
         'ALTER TABLE reminder_check_in_records '
         'DROP COLUMN opportunity_expiry_utc_ms',
+      );
+      sqliteDatabase.execute(
+        'ALTER TABLE reminder_check_in_records '
+        'DROP COLUMN catch_up_until_utc_ms',
       );
       sqliteDatabase.execute('PRAGMA user_version = 8');
       final AppDatabase migratedDatabase = AppDatabase(
@@ -501,7 +569,7 @@ void main() {
       ], originalTaskRows);
       expect(
         sqliteDatabase.select('PRAGMA user_version').single['user_version'],
-        10,
+        13,
       );
     },
   );
@@ -808,7 +876,7 @@ void main() {
       expect(migratedRecords, hasLength(7));
       expect(
         sqliteDatabase.select('PRAGMA user_version').single['user_version'],
-        10,
+        13,
       );
       expect(
         sqliteDatabase.select('''
@@ -894,6 +962,20 @@ drift.QueryExecutor _versionNineDatabase() => NativeDatabase.memory(
         )
       ''');
     database.execute('''
+        CREATE TABLE reminder_work_attempts (
+          local_date_key TEXT NOT NULL,
+          window_id TEXT NOT NULL,
+          scheduled_start_utc_ms INTEGER NOT NULL,
+          original_expiry_utc_ms INTEGER NOT NULL,
+          attempt_count INTEGER NOT NULL,
+          in_progress INTEGER NOT NULL,
+          owner_process_id INTEGER,
+          lease_until_utc_ms INTEGER,
+          updated_at_utc_ms INTEGER NOT NULL,
+          PRIMARY KEY (local_date_key, window_id)
+        )
+      ''');
+    database.execute('''
         INSERT INTO reminder_check_in_records (
           local_date_key, window_id, window_minute_of_day,
           evaluated_at_utc_ms, decision_code, state, attempt_count,
@@ -906,6 +988,113 @@ drift.QueryExecutor _versionNineDatabase() => NativeDatabase.memory(
     database.execute('PRAGMA user_version = 9');
   },
 );
+
+drift.QueryExecutor _versionElevenDatabase({bool partiallyMigrated = false}) =>
+    NativeDatabase.memory(
+      setup: (dynamic database) {
+        database.execute('''
+        CREATE TABLE reminder_check_in_records (
+          local_date_key TEXT NOT NULL,
+          window_id TEXT NOT NULL,
+          window_minute_of_day INTEGER NOT NULL,
+          evaluated_at_utc_ms INTEGER NOT NULL,
+          opportunity_expiry_utc_ms INTEGER,
+          decision_code TEXT,
+          state TEXT NOT NULL,
+          attempt_count INTEGER NOT NULL,
+          last_attempt_at_utc_ms INTEGER,
+          platform_accepted_at_utc_ms INTEGER,
+          last_error_code TEXT,
+          PRIMARY KEY (local_date_key, window_id)
+        )
+      ''');
+        database.execute('''
+        CREATE TABLE reminder_work_attempts (
+          local_date_key TEXT NOT NULL,
+          window_id TEXT NOT NULL,
+          scheduled_start_utc_ms INTEGER NOT NULL,
+          original_expiry_utc_ms INTEGER NOT NULL,
+          attempt_count INTEGER NOT NULL,
+          in_progress INTEGER NOT NULL,
+          owner_process_id INTEGER,
+          lease_until_utc_ms INTEGER,
+          updated_at_utc_ms INTEGER NOT NULL,
+          PRIMARY KEY (local_date_key, window_id)
+        )
+      ''');
+        database.execute('''
+        CREATE TABLE reminder_execution_events (
+          event_id TEXT NOT NULL PRIMARY KEY,
+          execution_id TEXT,
+          opportunity_key TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          occurred_at_utc_ms INTEGER NOT NULL,
+          local_date_key TEXT,
+          window_id TEXT,
+          scheduled_start_utc_ms INTEGER,
+          original_expiry_utc_ms INTEGER,
+          evaluation_at_utc_ms INTEGER,
+          outcome_code TEXT,
+          reason_code TEXT,
+          opportunity_expired INTEGER,
+          attempt_reservation_status TEXT,
+          attempt_count INTEGER,
+          eligible_pending_task_count INTEGER,
+          content_provider_id TEXT,
+          content_category TEXT,
+          duration_ms INTEGER,
+          error_type TEXT
+        )
+      ''');
+        if (partiallyMigrated) {
+          database.execute(
+            'ALTER TABLE reminder_check_in_records '
+            'ADD COLUMN catch_up_until_utc_ms INTEGER',
+          );
+          database.execute(
+            "ALTER TABLE reminder_work_attempts "
+            "ADD COLUMN catch_up_until_utc_ms INTEGER",
+          );
+          database.execute(
+            "ALTER TABLE reminder_work_attempts "
+            "ADD COLUMN opportunity_state TEXT NOT NULL DEFAULT 'pending'",
+          );
+          database.execute(
+            'ALTER TABLE reminder_execution_events '
+            'ADD COLUMN catch_up_until_utc_ms INTEGER',
+          );
+        }
+        database.execute('''
+        INSERT INTO reminder_check_in_records (
+          local_date_key, window_id, window_minute_of_day,
+          evaluated_at_utc_ms, opportunity_expiry_utc_ms, decision_code,
+          state, attempt_count
+        ) VALUES (
+          '2026-12-06', 'morning_overview', 540, 1796557500000,
+          1796558400000, 'eligible', 'ready', 0
+        )
+      ''');
+        database.execute('''
+        INSERT INTO reminder_work_attempts (
+          local_date_key, window_id, scheduled_start_utc_ms,
+          original_expiry_utc_ms, attempt_count, in_progress,
+          owner_process_id, lease_until_utc_ms, updated_at_utc_ms
+        ) VALUES (
+          '2026-12-06', 'morning_overview', 1796557500000,
+          1796558400000, 0, 0, NULL, NULL, 1796557500000
+        )
+      ''');
+        database.execute('''
+        INSERT INTO reminder_execution_events (
+          event_id, opportunity_key, event_type, occurred_at_utc_ms
+        ) VALUES (
+          'preserved-v11-event', '2026-12-06:morning_overview',
+          'worker_started', 1796557500000
+        )
+      ''');
+        database.execute('PRAGMA user_version = 11');
+      },
+    );
 
 drift.QueryExecutor _versionSevenDatabase({
   bool invalidAcceptedRecord = false,

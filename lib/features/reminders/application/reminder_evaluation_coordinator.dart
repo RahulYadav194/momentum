@@ -1,5 +1,6 @@
 import '../../tasks/domain/task.dart';
 import '../../tasks/domain/task_repository.dart';
+import '../domain/reminder_catch_up_policy.dart';
 import '../domain/reminder_check_in_record.dart';
 import '../domain/reminder_check_in_window.dart';
 import '../domain/reminder_decision.dart';
@@ -9,6 +10,7 @@ import '../domain/reminder_preferences.dart';
 import '../domain/reminder_repository.dart';
 import 'reminder_debug_trace.dart';
 import 'reminder_evaluation_result.dart';
+import 'reminder_execution_diagnostics.dart';
 
 abstract class ReminderEvaluationClock {
   DateTime now();
@@ -46,6 +48,16 @@ enum ReminderDeliveryEligibility {
   noPendingTasks,
 }
 
+class ReminderDeliveryValidation {
+  const ReminderDeliveryValidation({
+    required this.eligibility,
+    this.pendingTaskCount,
+  });
+
+  final ReminderDeliveryEligibility eligibility;
+  final int? pendingTaskCount;
+}
+
 class ReminderEvaluationCoordinator {
   ReminderEvaluationCoordinator({
     required ReminderRepository reminderRepository,
@@ -67,7 +79,7 @@ class ReminderEvaluationCoordinator {
   final IanaTimezoneResolver _timezoneResolver;
   final ReminderDecisionEngine _decisionEngine;
 
-  Future<ReminderDeliveryEligibility> revalidateForDelivery(
+  Future<ReminderDeliveryValidation> revalidateForDelivery(
     ReminderCheckInRecord record,
   ) async {
     final DateTime nowUtc = _clock.now().toUtc();
@@ -76,13 +88,17 @@ class ReminderEvaluationCoordinator {
     final DateTime localNow = timezone.localDateTimeAt(nowUtc);
     final String localDateKey = ReminderEvaluationTarget.dateKeyFor(localNow);
     if (localDateKey != record.localDateKey) {
-      return ReminderDeliveryEligibility.expired;
+      return const ReminderDeliveryValidation(
+        eligibility: ReminderDeliveryEligibility.expired,
+      );
     }
 
     final ReminderSettingsSnapshot settings = await _reminderRepository
         .getSettingsSnapshot();
     if (!settings.preferences.remindersEnabled) {
-      return ReminderDeliveryEligibility.remindersDisabled;
+      return const ReminderDeliveryValidation(
+        eligibility: ReminderDeliveryEligibility.remindersDisabled,
+      );
     }
 
     ReminderCheckInWindow? window;
@@ -93,15 +109,29 @@ class ReminderEvaluationCoordinator {
       }
     }
     if (window == null || !window.isEnabled) {
-      return ReminderDeliveryEligibility.windowDisabled;
+      return const ReminderDeliveryValidation(
+        eligibility: ReminderDeliveryEligibility.windowDisabled,
+      );
     }
 
     final int? expiryUtcMs = record.opportunityExpiryUtcMs;
     if (expiryUtcMs == null) {
-      return ReminderDeliveryEligibility.opportunityExpiryUnavailable;
+      return const ReminderDeliveryValidation(
+        eligibility: ReminderDeliveryEligibility.opportunityExpiryUnavailable,
+      );
     }
     final DateTime expiryUtc = DateTime.fromMillisecondsSinceEpoch(
       expiryUtcMs,
+      isUtc: true,
+    );
+    final int effectiveExpiryUtcMs = record.catchUpUntilUtcMs == null
+        ? expiryUtcMs
+        : <int>[
+            expiryUtcMs,
+            record.catchUpUntilUtcMs!,
+          ].reduce((first, second) => first > second ? first : second);
+    final DateTime deliveryDeadlineUtc = DateTime.fromMillisecondsSinceEpoch(
+      effectiveExpiryUtcMs,
       isUtc: true,
     );
     final DateTime startUtc = expiryUtc.subtract(gracePeriod);
@@ -110,14 +140,20 @@ class ReminderEvaluationCoordinator {
       isUtc: true,
     );
     if (evaluatedAtUtc.isBefore(startUtc) ||
-        !evaluatedAtUtc.isBefore(expiryUtc)) {
-      return ReminderDeliveryEligibility.staleOpportunity;
+        !evaluatedAtUtc.isBefore(deliveryDeadlineUtc)) {
+      return const ReminderDeliveryValidation(
+        eligibility: ReminderDeliveryEligibility.staleOpportunity,
+      );
     }
     if (nowUtc.isBefore(startUtc)) {
-      return ReminderDeliveryEligibility.notDue;
+      return const ReminderDeliveryValidation(
+        eligibility: ReminderDeliveryEligibility.notDue,
+      );
     }
-    if (!nowUtc.isBefore(expiryUtc)) {
-      return ReminderDeliveryEligibility.expired;
+    if (!nowUtc.isBefore(deliveryDeadlineUtc)) {
+      return const ReminderDeliveryValidation(
+        eligibility: ReminderDeliveryEligibility.expired,
+      );
     }
 
     final List<Task> tasks = await _taskRepository.getAll();
@@ -126,27 +162,32 @@ class ReminderEvaluationCoordinator {
       window: window,
       tasks: tasks,
       alreadyNotified: false,
-      quietHoursEligible: _isQuietHoursEligible(
-        settings.preferences,
-        localNow.hour * 60 + localNow.minute,
+      quietHoursEligible: ReminderCatchUpPolicy.isQuietHoursEligible(
+        preferences: settings.preferences,
+        localMinute: localNow.hour * 60 + localNow.minute,
       ),
     );
-    return switch (decision.reason) {
-      ReminderDecisionReason.eligible => ReminderDeliveryEligibility.eligible,
-      ReminderDecisionReason.quietHours =>
-        ReminderDeliveryEligibility.quietHours,
-      ReminderDecisionReason.noPendingTasks =>
-        ReminderDeliveryEligibility.noPendingTasks,
-      ReminderDecisionReason.windowDisabled =>
-        ReminderDeliveryEligibility.windowDisabled,
-      ReminderDecisionReason.alreadyNotified =>
-        ReminderDeliveryEligibility.staleOpportunity,
-    };
+    return ReminderDeliveryValidation(
+      eligibility: switch (decision.reason) {
+        ReminderDecisionReason.eligible => ReminderDeliveryEligibility.eligible,
+        ReminderDecisionReason.quietHours =>
+          ReminderDeliveryEligibility.quietHours,
+        ReminderDecisionReason.noPendingTasks =>
+          ReminderDeliveryEligibility.noPendingTasks,
+        ReminderDecisionReason.windowDisabled =>
+          ReminderDeliveryEligibility.windowDisabled,
+        ReminderDecisionReason.alreadyNotified =>
+          ReminderDeliveryEligibility.staleOpportunity,
+      },
+      pendingTaskCount: decision.eligiblePendingTaskCount,
+    );
   }
 
   Future<ReminderEvaluationResult> evaluatePass({
     ReminderEvaluationTarget? target,
+    ReminderExecutionDiagnosticSession? diagnostics,
   }) async {
+    final DateTime evaluationAtUtc = _clock.now().toUtc();
     reminderDebugTrace(
       'coordinator_evaluation_start',
       fields: <String, Object?>{
@@ -154,9 +195,15 @@ class ReminderEvaluationCoordinator {
         'targetWindowId': target?.windowId,
       },
     );
+    await diagnostics?.record(
+      ReminderExecutionDiagnosticType.eligibilityEvaluationStarted,
+      occurredAtUtc: evaluationAtUtc,
+      evaluationAtUtcMs: evaluationAtUtc.millisecondsSinceEpoch,
+    );
     try {
       final ReminderEvaluationResult result = await _evaluatePass(
         target: target,
+        sampledInstant: evaluationAtUtc,
       );
       reminderDebugTrace(
         'coordinator_evaluation_result',
@@ -169,8 +216,24 @@ class ReminderEvaluationCoordinator {
               .toList(),
         },
       );
+      for (final ReminderEvaluationItem item in result.items) {
+        await diagnostics?.record(
+          ReminderExecutionDiagnosticType.eligibilityEvaluationCompleted,
+          evaluationAtUtcMs: evaluationAtUtc.millisecondsSinceEpoch,
+          outcomeCode: item.outcome.name,
+          reasonCode: _diagnosticReason(item),
+          eligiblePendingTaskCount: item.eligiblePendingTaskCount,
+        );
+      }
       return result;
     } catch (error) {
+      await diagnostics?.record(
+        ReminderExecutionDiagnosticType.eligibilityEvaluationCompleted,
+        evaluationAtUtcMs: evaluationAtUtc.millisecondsSinceEpoch,
+        outcomeCode: 'error',
+        reasonCode: 'evaluation_error',
+        errorType: error.runtimeType.toString(),
+      );
       reminderDebugTrace(
         'coordinator_evaluation_failure',
         fields: <String, Object?>{'errorType': error.runtimeType.toString()},
@@ -181,8 +244,8 @@ class ReminderEvaluationCoordinator {
 
   Future<ReminderEvaluationResult> _evaluatePass({
     ReminderEvaluationTarget? target,
+    required DateTime sampledInstant,
   }) async {
-    final DateTime sampledInstant = _clock.now();
     final DateTime sampledUtc = sampledInstant.toUtc();
     IanaReminderTimezoneSnapshot timezone;
     try {
@@ -284,12 +347,15 @@ class ReminderEvaluationCoordinator {
     final List<ReminderCheckInWindow> dueEnabledWindows =
         <ReminderCheckInWindow>[];
     final Map<String, DateTime> dueWindowEndById = <String, DateTime>{};
+    final Map<String, DateTime?> dueWindowCatchUpById = <String, DateTime?>{};
+    final Map<String, DateTime> dueWindowDeadlineById = <String, DateTime>{};
     final List<ReminderEvaluationItem> items = <ReminderEvaluationItem>[];
 
     for (final ReminderCheckInWindow window in windows) {
       final int minuteOfDay = window.localHour * 60 + window.localMinute;
       final DateTime windowStart;
       final DateTime windowEnd;
+      final DateTime? catchUpUntil;
       if (target?.windowId == window.id &&
           target?.scheduledStartUtcMs != null) {
         windowStart = DateTime.fromMillisecondsSinceEpoch(
@@ -300,6 +366,12 @@ class ReminderEvaluationCoordinator {
           target.originalExpiryUtcMs!,
           isUtc: true,
         );
+        catchUpUntil = target.catchUpUntilUtcMs == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(
+                target.catchUpUntilUtcMs!,
+                isUtc: true,
+              );
       } else {
         try {
           windowStart = timezone.resolveLocalStart(
@@ -317,6 +389,7 @@ class ReminderEvaluationCoordinator {
           continue;
         }
         windowEnd = windowStart.add(gracePeriod);
+        catchUpUntil = null;
       }
       if (sampledUtc.isBefore(windowStart)) {
         items.add(
@@ -327,7 +400,11 @@ class ReminderEvaluationCoordinator {
         );
         continue;
       }
-      if (!sampledUtc.isBefore(windowEnd)) {
+      final DateTime deliveryDeadline =
+          catchUpUntil != null && catchUpUntil.isAfter(windowEnd)
+          ? catchUpUntil
+          : windowEnd;
+      if (!sampledUtc.isBefore(deliveryDeadline)) {
         items.add(
           ReminderEvaluationItem(
             outcome: ReminderEvaluationOutcome.outsideGracePeriod,
@@ -337,6 +414,8 @@ class ReminderEvaluationCoordinator {
         continue;
       }
       dueWindowEndById[window.id] = windowEnd;
+      dueWindowCatchUpById[window.id] = catchUpUntil;
+      dueWindowDeadlineById[window.id] = deliveryDeadline;
 
       if (!window.isEnabled) {
         try {
@@ -349,6 +428,7 @@ class ReminderEvaluationCoordinator {
                 opportunityExpiryUtcMs: windowEnd
                     .toUtc()
                     .millisecondsSinceEpoch,
+                catchUpUntilUtcMs: catchUpUntil?.millisecondsSinceEpoch,
                 decisionCode: ReminderDecisionReason.windowDisabled,
               );
           items.add(
@@ -359,6 +439,7 @@ class ReminderEvaluationCoordinator {
               ),
               window: window,
               record: persisted.record,
+              decisionReason: ReminderDecisionReason.windowDisabled,
             ),
           );
         } catch (error) {
@@ -379,6 +460,7 @@ class ReminderEvaluationCoordinator {
                       'also failed: $error; ${reread.readError}',
                     ),
               record: reread.record,
+              decisionReason: ReminderDecisionReason.windowDisabled,
               safeToRetry: knownNotCommitted,
               retryUntilUtc: knownNotCommitted ? windowEnd : null,
             ),
@@ -400,7 +482,7 @@ class ReminderEvaluationCoordinator {
             window: window,
             error: error,
             safeToRetry: true,
-            retryUntilUtc: dueWindowEndById[window.id],
+            retryUntilUtc: dueWindowDeadlineById[window.id],
           ),
         );
         continue;
@@ -417,6 +499,7 @@ class ReminderEvaluationCoordinator {
             outcome: ReminderEvaluationOutcome.duplicate,
             window: window,
             record: existing,
+            decisionReason: existing.decisionCode,
           ),
         );
         continue;
@@ -450,7 +533,7 @@ class ReminderEvaluationCoordinator {
             window: window,
             error: error,
             safeToRetry: true,
-            retryUntilUtc: dueWindowEndById[window.id],
+            retryUntilUtc: dueWindowDeadlineById[window.id],
           ),
         );
       }
@@ -462,9 +545,9 @@ class ReminderEvaluationCoordinator {
     }
 
     final int localMinute = localNow.hour * 60 + localNow.minute;
-    final bool quietHoursEligible = _isQuietHoursEligible(
-      settings.preferences,
-      localMinute,
+    final bool quietHoursEligible = ReminderCatchUpPolicy.isQuietHoursEligible(
+      preferences: settings.preferences,
+      localMinute: localMinute,
     );
 
     for (final ReminderCheckInWindow window in dueEnabledWindows) {
@@ -485,7 +568,7 @@ class ReminderEvaluationCoordinator {
             window: window,
             error: error,
             safeToRetry: true,
-            retryUntilUtc: dueWindowEndById[window.id],
+            retryUntilUtc: dueWindowDeadlineById[window.id],
           ),
         );
         continue;
@@ -500,6 +583,8 @@ class ReminderEvaluationCoordinator {
               opportunityExpiryUtcMs: dueWindowEndById[window.id]!
                   .toUtc()
                   .millisecondsSinceEpoch,
+              catchUpUntilUtcMs:
+                  dueWindowCatchUpById[window.id]?.millisecondsSinceEpoch,
               decisionCode: decision.reason,
             );
         items.add(
@@ -507,6 +592,8 @@ class ReminderEvaluationCoordinator {
             outcome: _persistenceOutcome(persisted.outcome),
             window: window,
             record: persisted.record,
+            decisionReason: decision.reason,
+            eligiblePendingTaskCount: decision.eligiblePendingTaskCount,
           ),
         );
       } catch (error) {
@@ -527,9 +614,11 @@ class ReminderEvaluationCoordinator {
                     'also failed: $error; ${reread.readError}',
                   ),
             record: reread.record,
+            decisionReason: decision.reason,
+            eligiblePendingTaskCount: decision.eligiblePendingTaskCount,
             safeToRetry: knownNotCommitted,
             retryUntilUtc: knownNotCommitted
-                ? dueWindowEndById[window.id]
+                ? dueWindowDeadlineById[window.id]
                 : null,
           ),
         );
@@ -595,15 +684,25 @@ class ReminderEvaluationCoordinator {
     }
   }
 
-  bool _isQuietHoursEligible(ReminderPreferences preferences, int localMinute) {
-    if (!preferences.quietHoursEnabled) return true;
-    final int start = preferences.quietHoursStartMinute;
-    final int end = preferences.quietHoursEndMinute;
-    if (start == end) return true;
-    if (start > end) {
-      return localMinute >= end && localMinute < start;
-    }
-    return localMinute < start || localMinute >= end;
+  String _diagnosticReason(ReminderEvaluationItem item) {
+    final ReminderDecisionReason? reason =
+        item.decisionReason ?? item.record?.decisionCode;
+    if (reason != null) return reminderDecisionReasonCode(reason);
+
+    return switch (item.outcome) {
+      ReminderEvaluationOutcome.globalDisabled => 'reminders_disabled',
+      ReminderEvaluationOutcome.windowDisabled => 'window_disabled',
+      ReminderEvaluationOutcome.notDue => 'not_due',
+      ReminderEvaluationOutcome.outsideGracePeriod => 'opportunity_expired',
+      ReminderEvaluationOutcome.duplicate => 'already_evaluated',
+      ReminderEvaluationOutcome.skipped => 'stale_or_mismatched_opportunity',
+      ReminderEvaluationOutcome.evaluated => 'eligible',
+      ReminderEvaluationOutcome.recoveredProvisional =>
+        'provisional_decision_recovered',
+      ReminderEvaluationOutcome.ambiguousPersistence => 'ambiguous_persistence',
+      ReminderEvaluationOutcome.unresolved => 'evaluation_unresolved',
+      ReminderEvaluationOutcome.error => 'evaluation_error',
+    };
   }
 
   ReminderEvaluationOutcome _persistenceOutcome(

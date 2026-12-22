@@ -8,6 +8,7 @@ import 'package:momentum/features/reminders/data/iana_timezone_resolver.dart';
 import 'package:momentum/features/reminders/domain/reminder_check_in_record.dart';
 import 'package:momentum/features/reminders/domain/reminder_check_in_window.dart';
 import 'package:momentum/features/reminders/domain/reminder_decision.dart';
+import 'package:momentum/features/reminders/domain/reminder_evaluation_target.dart';
 import 'package:momentum/features/reminders/domain/reminder_preferences.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
@@ -131,6 +132,58 @@ void main() {
       isTrue,
     );
     expect(duplicate.hasError, isFalse);
+  });
+
+  test('late target remains evaluable before its catch-up deadline', () async {
+    await reminderRepository.setRemindersEnabled(true);
+    taskRepository = FakeTaskRepository(
+      tasks: <Task>[
+        Task(
+          id: 'unplanned-pending',
+          title: 'unplanned-pending',
+          status: TaskStatus.pending,
+          priority: TaskPriority.medium,
+          createdAt: DateTime(2026, 1, 1),
+          updatedAt: DateTime(2026, 1, 1),
+        ),
+      ],
+    );
+    final ReminderEvaluationCoordinator subject = buildCoordinator(
+      now: DateTime(2026, 12, 6, 9, 20),
+    );
+
+    final result = await subject.evaluatePass(
+      target: ReminderEvaluationTarget(
+        localDateKey: '2026-12-06',
+        windowId: 'morning_overview',
+        scheduledStartUtcMs: DateTime.utc(
+          2026,
+          12,
+          6,
+          9,
+        ).millisecondsSinceEpoch,
+        originalExpiryUtcMs: DateTime.utc(
+          2026,
+          12,
+          6,
+          9,
+          15,
+        ).millisecondsSinceEpoch,
+        catchUpUntilUtcMs: DateTime.utc(2026, 12, 6, 15).millisecondsSinceEpoch,
+      ),
+    );
+
+    final ReminderEvaluationItem item = result.items.single;
+    expect(item.outcome, ReminderEvaluationOutcome.evaluated);
+    expect(item.record?.decisionCode, ReminderDecisionReason.eligible);
+    expect(
+      item.record?.opportunityExpiryUtcMs,
+      DateTime.utc(2026, 12, 6, 9, 15).millisecondsSinceEpoch,
+    );
+    expect(
+      item.record?.catchUpUntilUtcMs,
+      DateTime.utc(2026, 12, 6, 15).millisecondsSinceEpoch,
+    );
   });
 
   test(
@@ -442,6 +495,7 @@ class _CommitThenThrowReminderRepository extends DriftReminderRepository {
     required int windowMinuteOfDay,
     required int evaluatedAtUtcMs,
     int? opportunityExpiryUtcMs,
+    int? catchUpUntilUtcMs,
     required ReminderDecisionReason decisionCode,
   }) async {
     await super.claimAndRecordDecision(
@@ -450,6 +504,7 @@ class _CommitThenThrowReminderRepository extends DriftReminderRepository {
       windowMinuteOfDay: windowMinuteOfDay,
       evaluatedAtUtcMs: evaluatedAtUtcMs,
       opportunityExpiryUtcMs: opportunityExpiryUtcMs,
+      catchUpUntilUtcMs: catchUpUntilUtcMs,
       decisionCode: decisionCode,
     );
     throw StateError('commit response was lost');

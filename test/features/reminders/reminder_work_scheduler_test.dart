@@ -1,9 +1,13 @@
+import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:momentum/core/database/app_database.dart'
     hide ReminderCheckInRecord, Task;
 import 'package:momentum/features/reminders/application/reminder_evaluation_coordinator.dart';
+import 'package:momentum/features/reminders/application/reminder_execution_diagnostics.dart';
+import 'package:momentum/features/reminders/application/reminder_work_attempts.dart';
 import 'package:momentum/features/reminders/application/reminder_work_scheduler.dart';
+import 'package:momentum/features/reminders/data/drift_reminder_execution_diagnostic_store.dart';
 import 'package:momentum/features/reminders/data/drift_reminder_repository.dart';
 import 'package:momentum/features/reminders/data/drift_reminder_work_attempt_store.dart';
 import 'package:momentum/features/reminders/domain/reminder_check_in_window.dart';
@@ -76,6 +80,115 @@ void main() {
       isFalse,
     );
   });
+
+  test(
+    'reconciliation persists a quiet-hours-capped catch-up deadline',
+    () async {
+      await repository.setRemindersEnabled(true);
+      await repository.setQuietHours(
+        enabled: true,
+        startMinute: 21 * 60,
+        endMinute: 7 * 60,
+      );
+      final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 17, 50));
+      final ReminderWorkScheduler scheduler = ReminderWorkScheduler(
+        reminderRepository: repository,
+        timezoneResolver: _FixedTimezoneResolver(),
+        clock: clock,
+        workManager: _FakeWorkManager(),
+        scheduleStore: _MemoryScheduleStore(),
+        attemptStore: attemptStore,
+      );
+
+      await scheduler.reconcile();
+
+      final row =
+          await (database.select(database.reminderWorkAttempts)..where(
+                (attempt) =>
+                    attempt.localDateKey.equals('2026-12-06') &
+                    attempt.windowId.equals('evening_progress'),
+              ))
+              .getSingle();
+      expect(
+        row.originalExpiryUtcMs,
+        DateTime.utc(2026, 12, 6, 18, 15).millisecondsSinceEpoch,
+      );
+      expect(
+        row.catchUpUntilUtcMs,
+        DateTime.utc(2026, 12, 6, 21).millisecondsSinceEpoch,
+      );
+    },
+  );
+
+  test(
+    'expired opportunities become durable skips during reconciliation',
+    () async {
+      await repository.setRemindersEnabled(true);
+      final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 16));
+      final DriftReminderExecutionDiagnosticStore diagnosticStore =
+          DriftReminderExecutionDiagnosticStore(database);
+      final ReminderWorkScheduler scheduler = ReminderWorkScheduler(
+        reminderRepository: repository,
+        timezoneResolver: _FixedTimezoneResolver(),
+        clock: clock,
+        workManager: _FakeWorkManager(),
+        scheduleStore: _MemoryScheduleStore(),
+        attemptStore: attemptStore,
+        diagnosticStore: diagnosticStore,
+      );
+
+      await scheduler.reconcile();
+
+      expect(
+        await attemptStore.getOpportunityState(
+          localDateKey: '2026-12-06',
+          windowId: 'morning_overview',
+        ),
+        ReminderOpportunityState.expired,
+      );
+      final List<ReminderExecutionDiagnosticEvent> events =
+          await diagnosticStore.getForOpportunity(
+            localDateKey: '2026-12-06',
+            windowId: 'morning_overview',
+          );
+      expect(
+        events.single.type,
+        ReminderExecutionDiagnosticType.deliverySkipped,
+      );
+      expect(events.single.reasonCode, 'catch_up_deadline_elapsed');
+    },
+  );
+
+  test(
+    'refreshes active work input with the persisted catch-up deadline',
+    () async {
+      await repository.setRemindersEnabled(true);
+      final _FakeWorkManager workManager = _FakeWorkManager();
+      final ReminderWorkScheduler scheduler = ReminderWorkScheduler(
+        reminderRepository: repository,
+        timezoneResolver: _FixedTimezoneResolver(),
+        clock: _FixedClock(DateTime.utc(2026, 12, 6, 8, 50)),
+        workManager: workManager,
+        scheduleStore: _MemoryScheduleStore(),
+        attemptStore: attemptStore,
+      );
+
+      await scheduler.reconcile();
+      const String uniqueName = 'momentum.reminder.2026-12-06.morning_overview';
+      workManager.registeredInputs[uniqueName]!.remove('catchUpUntilUtcMs');
+
+      await scheduler.reconcile();
+
+      expect(
+        workManager.registeredPolicies[uniqueName],
+        ReminderWorkConflictPolicy.update,
+      );
+      expect(
+        workManager.registeredInputs[uniqueName]?['catchUpUntilUtcMs'],
+        DateTime.utc(2026, 12, 6, 15).millisecondsSinceEpoch,
+      );
+    },
+  );
 
   test(
     'reconciliation is unique, bounded, and cancels after global disable',

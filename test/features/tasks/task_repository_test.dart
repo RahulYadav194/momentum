@@ -1,14 +1,19 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:drift/drift.dart' show QueryExecutor;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:momentum/core/database/app_database.dart'
     hide Task, TaskHistoryEvent;
 import 'package:momentum/core/database/tables/task_history_events.dart'
     show TaskHistoryEventType;
+import 'package:momentum/features/reminders/application/reminder_execution_diagnostics.dart';
+import 'package:momentum/features/reminders/data/drift_reminder_execution_diagnostic_store.dart';
 import 'package:momentum/features/tasks/data/drift_task_repository.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
 import 'package:momentum/features/tasks/domain/task_history_event.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +31,76 @@ void main() {
   });
 
   group('create', () {
+    test(
+      'task creation and diagnostic writes share a WAL database safely',
+      () async {
+        final Directory directory = await Directory.systemTemp.createTemp(
+          'momentum-task-diagnostic-',
+        );
+        final File file = File(p.join(directory.path, 'momentum.sqlite'));
+        QueryExecutor executor() => NativeDatabase(
+          file,
+          setup: (database) {
+            database.execute('PRAGMA journal_mode = WAL');
+            database.execute('PRAGMA busy_timeout = 5000');
+          },
+        );
+        final AppDatabase taskDatabase = AppDatabase(executor());
+        final AppDatabase diagnosticDatabase = AppDatabase(executor());
+        final DriftTaskRepository taskRepository = DriftTaskRepository(
+          taskDatabase,
+        );
+        final DriftReminderExecutionDiagnosticStore diagnosticStore =
+            DriftReminderExecutionDiagnosticStore(diagnosticDatabase);
+        try {
+          final journalMode = await taskDatabase
+              .customSelect('PRAGMA journal_mode')
+              .getSingle();
+          expect(journalMode.read<String>('journal_mode'), 'wal');
+          final DateTime now = DateTime.now().toUtc();
+          final List<Future<Object?>> operations = <Future<Object?>>[
+            taskRepository.create(
+              const TaskDraft(title: 'Concurrency test task'),
+            ),
+            for (int index = 0; index < 20; index++)
+              diagnosticStore.record(
+                ReminderExecutionDiagnosticEvent(
+                  executionId: 'concurrency-test-$index',
+                  opportunityKey:
+                      'momentum.reminder.2026-12-20.afternoon_progress',
+                  type: ReminderExecutionDiagnosticType.workerEntered,
+                  occurredAtUtc: now,
+                  localDateKey: '2026-12-20',
+                  windowId: 'afternoon_progress',
+                  scheduledStartUtcMs: now.millisecondsSinceEpoch,
+                  originalExpiryUtcMs: now
+                      .add(const Duration(minutes: 15))
+                      .millisecondsSinceEpoch,
+                ),
+              ),
+          ];
+
+          await Future.wait<Object?>(operations);
+
+          final List<Task> tasks = await taskRepository.getAll();
+          final List<ReminderExecutionDiagnosticEvent> events =
+              await diagnosticStore.getForOpportunity(
+                localDateKey: '2026-12-20',
+                windowId: 'afternoon_progress',
+              );
+          expect(
+            tasks.where((task) => task.title == 'Concurrency test task'),
+            hasLength(1),
+          );
+          expect(events, hasLength(20));
+        } finally {
+          await taskDatabase.close();
+          await diagnosticDatabase.close();
+          await directory.delete(recursive: true);
+        }
+      },
+    );
+
     test('creates a task with normalized title and defaults', () async {
       final Task task = await repository.create(
         const TaskDraft(title: '  Buy groceries  '),
