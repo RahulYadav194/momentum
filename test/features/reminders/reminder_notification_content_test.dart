@@ -1,70 +1,144 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:momentum/features/reminders/application/reminder_notification_content.dart';
+import 'package:momentum/features/reminders/domain/reminder_task_context_summary.dart';
 
 void main() {
   const RuleBasedReminderNotificationContentProvider provider =
       RuleBasedReminderNotificationContentProvider();
 
-  const Map<String, String> singularBodies = <String, String>{
-    'morning_overview':
-        'You have 1 task pending. Let\'s plan a productive day!',
-    'afternoon_progress': '1 task is still pending. Pick it and make progress.',
-    'evening_progress': 'You have 1 task remaining. Make one focused push.',
-    'day_wrap_up': 'You have 1 task left. Review it and plan tomorrow.',
-  };
+  test('morning prefers planned-today task counts', () async {
+    final ReminderNotificationContent singular = await provider.createContent(
+      _context(windowId: 'morning_overview', plannedToday: 1),
+    );
+    final ReminderNotificationContent plural = await provider.createContent(
+      _context(windowId: 'morning_overview', plannedToday: 2),
+    );
 
-  const Map<String, String> pluralBodies = <String, String>{
-    'morning_overview':
-        'You have 2 tasks pending. Let\'s plan a productive day!',
-    'afternoon_progress':
-        '2 tasks are still pending. Pick one and make progress.',
-    'evening_progress': 'You have 2 tasks remaining. Make one focused push.',
-    'day_wrap_up': 'You have 2 tasks left. Review them and plan tomorrow.',
-  };
-
-  for (final String windowId in singularBodies.keys) {
-    test('$windowId uses correct singular wording', () async {
-      final ReminderNotificationContent content = await provider.createContent(
-        _context(windowId: windowId, count: 1),
-      );
-
-      expect(content.body, singularBodies[windowId]);
-      expect(content.isValid, isTrue);
-    });
-
-    test('$windowId uses correct plural wording and count', () async {
-      final ReminderNotificationContent content = await provider.createContent(
-        _context(windowId: windowId, count: 2),
-      );
-
-      expect(content.body, pluralBodies[windowId]);
-      expect(content.isValid, isTrue);
-    });
-  }
-
-  test('larger counts appear without singular wording', () async {
-    for (final String windowId in singularBodies.keys) {
-      final ReminderNotificationContent content = await provider.createContent(
-        _context(windowId: windowId, count: 27),
-      );
-
-      expect(content.body, contains('27'));
-      expect(content.body, isNot(contains('27 task ')));
-      expect(content.body, isNot(contains('27 task.')));
-    }
+    expect(singular.body, '1 task planned for today. Choose a first focus.');
+    expect(plural.body, '2 tasks planned for today. Choose a first focus.');
   });
 
-  test('content-generation errors use deterministic fallback', () async {
-    final ReminderNotificationContent content =
-        await createSafeReminderNotificationContent(
-          provider: _FailingContentProvider(),
-          context: _context(windowId: 'afternoon_progress', count: 1),
+  test('morning does not imply unplanned tasks are due today', () async {
+    final ReminderNotificationContent content = await provider.createContent(
+      _context(
+        windowId: 'morning_overview',
+        eligiblePending: 2,
+        plannedToday: 0,
+      ),
+    );
+
+    expect(
+      content.body,
+      'Nothing is planned for today. Choose a first focus from your '
+      '2 eligible pending tasks.',
+    );
+  });
+
+  test('afternoon acknowledges reliable completed-today context', () async {
+    final ReminderNotificationContent singular = await provider.createContent(
+      _context(
+        windowId: 'afternoon_progress',
+        eligiblePending: 1,
+        completedToday: 1,
+      ),
+    );
+    final ReminderNotificationContent plural = await provider.createContent(
+      _context(
+        windowId: 'afternoon_progress',
+        eligiblePending: 2,
+        completedToday: 2,
+      ),
+    );
+
+    expect(
+      singular.body,
+      'You completed 1 task today. 1 eligible pending task remains.',
+    );
+    expect(
+      plural.body,
+      'You completed 2 tasks today. 2 eligible pending tasks remain.',
+    );
+  });
+
+  test(
+    'afternoon uses neutral wording without reliable completion context',
+    () async {
+      final ReminderNotificationContent content = await provider.createContent(
+        _context(
+          windowId: 'afternoon_progress',
+          eligiblePending: 1,
+          completedToday: null,
+        ),
+      );
+
+      expect(
+        content.body,
+        'A quick progress check: 1 eligible pending task remains. '
+        'Choose one next step.',
+      );
+      expect(content.body, isNot(contains('completed')));
+    },
+  );
+
+  test('evening mentions only actual overdue due dates', () async {
+    final ReminderNotificationContent overdue = await provider.createContent(
+      _context(windowId: 'evening_progress', overduePending: 1),
+    );
+    final ReminderNotificationContent noneOverdue = await provider
+        .createContent(
+          _context(windowId: 'evening_progress', overduePending: 0),
         );
 
-    expect(content.body, '1 task is still pending. Pick it and make progress.');
-    expect(content.sourceIdentifier, 'rule_based_fallback');
-    expect(content.isValid, isTrue);
+    expect(
+      overdue.body,
+      '1 pending task is past its due date. Choose one manageable next step.',
+    );
+    expect(
+      noneOverdue.body,
+      'You have 1 eligible pending task to choose from. '
+      'Take one manageable next step.',
+    );
   });
+
+  test('day wrap-up wording stays singular or plural and future-safe', () async {
+    final ReminderNotificationContent singular = await provider.createContent(
+      _context(windowId: 'day_wrap_up', eligiblePending: 1),
+    );
+    final ReminderNotificationContent plural = await provider.createContent(
+      _context(windowId: 'day_wrap_up', eligiblePending: 2),
+    );
+
+    expect(
+      singular.body,
+      'Review your 1 eligible pending task and plan what to pick up tomorrow.',
+    );
+    expect(
+      plural.body,
+      'Review your 2 eligible pending tasks and plan what to pick up tomorrow.',
+    );
+    expect(singular.body, isNot(contains('left')));
+  });
+
+  test(
+    'content generation errors use deterministic contextual fallback',
+    () async {
+      final ReminderNotificationContent content =
+          await createSafeReminderNotificationContent(
+            provider: _FailingContentProvider(),
+            context: _context(
+              windowId: 'afternoon_progress',
+              completedToday: 1,
+            ),
+          );
+
+      expect(
+        content.body,
+        'You completed 1 task today. 1 eligible pending task remains.',
+      );
+      expect(content.sourceIdentifier, 'rule_based_fallback');
+      expect(content.isValid, isTrue);
+    },
+  );
 
   test('empty and overlong content use deterministic fallback', () async {
     for (final ReminderNotificationContent invalid
@@ -89,12 +163,12 @@ void main() {
       final ReminderNotificationContent resolved =
           await createSafeReminderNotificationContent(
             provider: _StaticContentProvider(invalid),
-            context: _context(windowId: 'day_wrap_up', count: 2),
+            context: _context(windowId: 'day_wrap_up', eligiblePending: 2),
           );
 
       expect(
         resolved.body,
-        'You have 2 tasks left. Review them and plan tomorrow.',
+        'Review your 2 eligible pending tasks and plan what to pick up tomorrow.',
       );
       expect(resolved.sourceIdentifier, 'rule_based_fallback');
       expect(resolved.isValid, isTrue);
@@ -104,11 +178,20 @@ void main() {
 
 ReminderNotificationContext _context({
   required String windowId,
-  required int count,
+  int eligiblePending = 1,
+  int plannedToday = 1,
+  int overduePending = 0,
+  int? completedToday,
 }) => ReminderNotificationContext(
   windowId: windowId,
   localDateKey: '2026-12-06',
-  pendingTaskCount: count,
+  taskContextSummary: ReminderTaskContextSummary(
+    plannedTodayTaskCount: plannedToday,
+    eligiblePendingTaskCount: eligiblePending,
+    overduePendingTaskCount: overduePending,
+    eligibleHighPriorityTaskCount: 0,
+    completedTodayTaskCount: completedToday,
+  ),
   createdAt: DateTime.utc(2026, 12, 6, 9),
 );
 

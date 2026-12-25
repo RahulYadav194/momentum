@@ -52,7 +52,7 @@ void main() {
         occurredAtUtc: now,
         outcomeCode: 'accepted_by_platform',
         eligiblePendingTaskCount: 2,
-        contentProviderId: 'rule_based_v1',
+        contentProviderId: 'rule_based_v2',
         contentCategory: 'taskCount',
       );
 

@@ -27,6 +27,10 @@ abstract class TaskRepository {
   Future<Task> reopen(String id);
   Future<List<TaskHistoryEvent>> getHistoryForTask(String id);
   Future<List<TaskHistoryEvent>> getAllHistory();
+  Future<int> countCompletedTasksBetween({
+    required DateTime startInclusive,
+    required DateTime endExclusive,
+  });
   Stream<List<TaskHistoryEvent>> watchAllHistory();
   Stream<List<TaskHistoryEntry>> watchAllHistoryWithTaskTitles();
 }

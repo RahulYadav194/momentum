@@ -1,5 +1,7 @@
 import 'dart:developer' as developer;
 
+import '../domain/reminder_task_context_summary.dart';
+
 enum ReminderNotificationContentCategory {
   taskCount,
   taskSpecific,
@@ -10,13 +12,13 @@ class ReminderNotificationContext {
   const ReminderNotificationContext({
     required this.windowId,
     required this.localDateKey,
-    required this.pendingTaskCount,
+    required this.taskContextSummary,
     required this.createdAt,
-  }) : assert(pendingTaskCount >= 0);
+  });
 
   final String windowId;
   final String localDateKey;
-  final int pendingTaskCount;
+  final ReminderTaskContextSummary taskContextSummary;
   final DateTime createdAt;
 }
 
@@ -63,7 +65,7 @@ class RuleBasedReminderNotificationContentProvider
     implements ReminderNotificationContentProvider {
   const RuleBasedReminderNotificationContentProvider();
 
-  static const String sourceIdentifier = 'rule_based_v1';
+  static const String sourceIdentifier = 'rule_based_v2';
   static const String fallbackSourceIdentifier = 'rule_based_fallback';
   static const String title = 'A quick Momentum check-in';
 
@@ -80,22 +82,37 @@ class RuleBasedReminderNotificationContentProvider
     ReminderNotificationContext context, {
     required String source,
   }) {
-    final int count = context.pendingTaskCount;
-    final String taskCount = '$count ${count == 1 ? 'task' : 'tasks'}';
+    final ReminderTaskContextSummary summary = context.taskContextSummary;
+    final int eligibleCount = summary.eligiblePendingTaskCount;
+    final String eligibleCountText = _count(
+      eligibleCount,
+      singular: 'eligible pending task',
+      plural: 'eligible pending tasks',
+    );
     final String body = switch (context.windowId) {
+      'morning_overview' when summary.plannedTodayTaskCount > 0 =>
+        '${_count(summary.plannedTodayTaskCount, singular: 'task', plural: 'tasks')} '
+            'planned for today. Choose a first focus.',
       'morning_overview' =>
-        'You have $taskCount pending. Let\'s plan a productive day!',
+        'Nothing is planned for today. Choose a first focus from your '
+            '$eligibleCountText.',
+      'afternoon_progress' when (summary.completedTodayTaskCount ?? 0) > 0 =>
+        'You completed ${_count(summary.completedTodayTaskCount!, singular: 'task', plural: 'tasks')} '
+            'today. $eligibleCountText ${eligibleCount == 1 ? 'remains' : 'remain'}.',
       'afternoon_progress' =>
-        count == 1
-            ? '1 task is still pending. Pick it and make progress.'
-            : '$count tasks are still pending. Pick one and make progress.',
+        'A quick progress check: $eligibleCountText '
+            '${eligibleCount == 1 ? 'remains' : 'remain'}. Choose one next step.',
+      'evening_progress' when summary.overduePendingTaskCount > 0 =>
+        '${_count(summary.overduePendingTaskCount, singular: 'pending task is', plural: 'pending tasks are')} '
+            'past ${summary.overduePendingTaskCount == 1 ? 'its' : 'their'} due date. '
+            'Choose one manageable next step.',
       'evening_progress' =>
-        'You have $taskCount remaining. Make one focused push.',
+        'You have $eligibleCountText to choose from. Take one manageable next step.',
+      'day_wrap_up' when eligibleCount == 1 =>
+        'Review your 1 eligible pending task and plan what to pick up tomorrow.',
       'day_wrap_up' =>
-        count == 1
-            ? 'You have 1 task left. Review it and plan tomorrow.'
-            : 'You have $count tasks left. Review them and plan tomorrow.',
-      _ => 'You have $taskCount pending. Take a moment to make progress.',
+        'Review your $eligibleCountText and plan what to pick up tomorrow.',
+      _ => 'You have $eligibleCountText. Take a moment to make progress.',
     };
 
     return ReminderNotificationContent(
@@ -106,6 +123,12 @@ class RuleBasedReminderNotificationContentProvider
       templateIdentifier: context.windowId,
     );
   }
+
+  static String _count(
+    int count, {
+    required String singular,
+    required String plural,
+  }) => '$count ${count == 1 ? singular : plural}';
 }
 
 Future<ReminderNotificationContent> createSafeReminderNotificationContent({

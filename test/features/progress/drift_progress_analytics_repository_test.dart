@@ -149,7 +149,7 @@ void main() {
       final Task task = await taskRepository.create(
         const TaskDraft(title: 'Current title'),
       );
-      final DateTime now = DateTime(2026, 12, 22, 12);
+      final DateTime now = task.createdAt;
       await insertEvent(
         id: 'old-created',
         taskId: task.id,
@@ -190,6 +190,14 @@ void main() {
         'b-completed',
         'reopened',
       ]);
+      expect(
+        recent.map((TaskHistoryEntry entry) => entry.event.eventType),
+        <TaskHistoryEventType>[
+          TaskHistoryEventType.created,
+          TaskHistoryEventType.completed,
+          TaskHistoryEventType.reopened,
+        ],
+      );
       expect(recent, hasLength(3));
       expect(recent.first.taskTitle, 'Current title');
       expect(

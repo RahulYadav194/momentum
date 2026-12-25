@@ -101,6 +101,48 @@ void main() {
   );
 
   test(
+    'headless worker uses the same aggregate task-context content',
+    () async {
+      await repository.setRemindersEnabled(true);
+      taskRepository.replaceTasks(<Task>[
+        Task(
+          id: 'headless-private-id',
+          title: 'Headless private title',
+          description: 'Headless private description',
+          status: TaskStatus.pending,
+          priority: TaskPriority.high,
+          plannedDate: DateTime(2026, 12, 6),
+          goalId: 'headless-private-goal',
+          createdAt: DateTime(2026, 1, 1),
+          updatedAt: DateTime(2026, 1, 1),
+        ),
+      ]);
+      final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 9, 5));
+      final FakeReminderNotificationAdapter adapter =
+          FakeReminderNotificationAdapter();
+      final ReminderBackgroundEvaluationWorker worker = _worker(
+        repository: repository,
+        attemptStore: attemptStore,
+        clock: clock,
+        taskRepository: taskRepository,
+        adapter: adapter,
+      );
+
+      final ReminderBackgroundWorkResult result = await worker.run(
+        _input('2026-12-06', 'morning_overview'),
+      );
+
+      expect(result.outcome, ReminderBackgroundWorkOutcome.succeeded);
+      expect(adapter.showCalls, 1);
+      expect(
+        adapter.lastBody,
+        '1 task planned for today. Choose a first focus.',
+      );
+      expect(adapter.lastBody, isNot(contains('headless-private')));
+    },
+  );
+
+  test(
     'records worker entry and disabled eligibility with one correlation',
     () async {
       final _FixedClock clock = _FixedClock(DateTime.utc(2026, 12, 6, 9, 5));
@@ -1054,10 +1096,7 @@ void main() {
     );
 
     expect(adapter.showCalls, 1);
-    expect(
-      adapter.lastBody,
-      'You have 1 task pending. Let\'s plan a productive day!',
-    );
+    expect(adapter.lastBody, '1 task planned for today. Choose a first focus.');
     expect(
       (await repository.getCheckInRecord(
         localDateKey: '2026-12-06',

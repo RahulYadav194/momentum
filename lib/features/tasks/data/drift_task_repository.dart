@@ -568,6 +568,43 @@ class DriftTaskRepository implements TaskRepository {
   }
 
   @override
+  Future<int> countCompletedTasksBetween({
+    required DateTime startInclusive,
+    required DateTime endExclusive,
+  }) async {
+    if (!startInclusive.isBefore(endExclusive)) {
+      throw ArgumentError('The start of the interval must precede its end.');
+    }
+
+    final Expression<int> completedTaskCount = _database.tasks.id.count(
+      distinct: true,
+    );
+    final query =
+        _database.selectOnly(_database.tasks).join(<Join>[
+            innerJoin(
+              _database.taskHistoryEvents,
+              _database.tasks.id.equalsExp(_database.taskHistoryEvents.taskId),
+            ),
+          ])
+          ..addColumns([completedTaskCount])
+          ..where(
+            _database.taskHistoryEvents.eventType.equals(
+                  hist.TaskHistoryEventType.completed.name,
+                ) &
+                _database.taskHistoryEvents.occurredAt.isBiggerOrEqualValue(
+                  startInclusive,
+                ) &
+                _database.taskHistoryEvents.occurredAt.isSmallerThanValue(
+                  endExclusive,
+                ) &
+                _database.tasks.status.equals(tables.TaskStatus.completed.name),
+          );
+
+    final result = await query.getSingle();
+    return result.read(completedTaskCount)!;
+  }
+
+  @override
   Stream<List<TaskHistoryEvent>> watchAllHistory() {
     return (_database.select(_database.taskHistoryEvents)..orderBy([
           (hist.TaskHistoryEvents t) => OrderingTerm.asc(t.occurredAt),

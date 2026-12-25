@@ -6,6 +6,7 @@ import '../domain/reminder_check_in_window.dart';
 import '../domain/reminder_decision.dart';
 import '../domain/reminder_notification_capability.dart';
 import '../domain/reminder_repository.dart';
+import '../domain/reminder_task_context_summary.dart';
 import 'reminder_debug_trace.dart';
 import 'reminder_evaluation_coordinator.dart';
 import 'reminder_execution_diagnostics.dart';
@@ -126,7 +127,10 @@ class ReminderNotificationDeliveryService {
       return ReminderNotificationDeliveryOutcome.notEligible;
     }
 
-    final _DeliveryPreflightResult initialPreflight = await _preflight(record);
+    final _DeliveryPreflightResult initialPreflight = await _preflight(
+      record,
+      includeTaskContext: false,
+    );
     final ReminderNotificationDeliveryOutcome? initialOutcome =
         initialPreflight.outcome;
     if (initialOutcome != null) {
@@ -158,7 +162,10 @@ class ReminderNotificationDeliveryService {
       return blocked.outcome!;
     }
 
-    final _DeliveryPreflightResult finalPreflight = await _preflight(record);
+    final _DeliveryPreflightResult finalPreflight = await _preflight(
+      record,
+      includeTaskContext: true,
+    );
     final ReminderNotificationDeliveryOutcome? finalOutcome =
         finalPreflight.outcome;
     if (finalOutcome != null) {
@@ -236,7 +243,7 @@ class ReminderNotificationDeliveryService {
           context: ReminderNotificationContext(
             windowId: record.windowId,
             localDateKey: record.localDateKey,
-            pendingTaskCount: finalPreflight.pendingTaskCount!,
+            taskContextSummary: finalPreflight.taskContextSummary!,
             createdAt: _clock.now().toUtc(),
           ),
         );
@@ -374,10 +381,11 @@ class ReminderNotificationDeliveryService {
   }
 
   Future<_DeliveryPreflightResult> _preflight(
-    ReminderCheckInRecord record,
-  ) async {
+    ReminderCheckInRecord record, {
+    required bool includeTaskContext,
+  }) async {
     final ReminderDeliveryValidation validation = await _coordinator
-        .revalidateForDelivery(record);
+        .revalidateForDelivery(record, includeTaskContext: includeTaskContext);
     switch (validation.eligibility) {
       case ReminderDeliveryEligibility.notDue:
         return const _DeliveryPreflightResult.stopped(
@@ -396,11 +404,19 @@ class ReminderNotificationDeliveryService {
           expired ? 'opportunity_expired' : 'already_attempted',
         );
       case ReminderDeliveryEligibility.eligible:
+        final ReminderTaskContextSummary? taskContextSummary =
+            validation.taskContextSummary;
         final int? pendingTaskCount = validation.pendingTaskCount;
         if (pendingTaskCount == null || pendingTaskCount <= 0) {
           return _recordPreflightFailure(record, 'no_pending_tasks');
         }
-        return _DeliveryPreflightResult.eligible(pendingTaskCount);
+        if (includeTaskContext && taskContextSummary == null) {
+          return _recordPreflightFailure(record, 'task_context_unavailable');
+        }
+        return _DeliveryPreflightResult.eligible(
+          pendingTaskCount: pendingTaskCount,
+          taskContextSummary: taskContextSummary,
+        );
       case ReminderDeliveryEligibility.opportunityExpiryUnavailable:
         return _recordPreflightFailure(
           record,
@@ -478,13 +494,17 @@ class ReminderNotificationDeliveryService {
 }
 
 class _DeliveryPreflightResult {
-  const _DeliveryPreflightResult.eligible(this.pendingTaskCount)
-    : outcome = null,
-      reasonCode = null;
+  const _DeliveryPreflightResult.eligible({
+    required this.pendingTaskCount,
+    required this.taskContextSummary,
+  }) : outcome = null,
+       reasonCode = null;
 
   const _DeliveryPreflightResult.stopped(this.outcome, this.reasonCode)
-    : pendingTaskCount = null;
+    : pendingTaskCount = null,
+      taskContextSummary = null;
 
+  final ReminderTaskContextSummary? taskContextSummary;
   final int? pendingTaskCount;
   final ReminderNotificationDeliveryOutcome? outcome;
   final String? reasonCode;

@@ -479,6 +479,27 @@ class FakeTaskRepository implements TaskRepository {
   Future<List<TaskHistoryEvent>> getAllHistory() async =>
       List<TaskHistoryEvent>.unmodifiable(_history);
 
+  @override
+  Future<int> countCompletedTasksBetween({
+    required DateTime startInclusive,
+    required DateTime endExclusive,
+  }) async {
+    final Set<String> completedTaskIds = <String>{};
+    for (final TaskHistoryEvent event in _history) {
+      final DateTime occurredAtUtc = event.occurredAt.toUtc();
+      if (event.eventType != TaskHistoryEventType.completed ||
+          occurredAtUtc.isBefore(startInclusive.toUtc()) ||
+          !occurredAtUtc.isBefore(endExclusive.toUtc())) {
+        continue;
+      }
+      final Task? task = await getById(event.taskId);
+      if (task?.status == TaskStatus.completed) {
+        completedTaskIds.add(event.taskId);
+      }
+    }
+    return completedTaskIds.length;
+  }
+
   void dispose() {
     unawaited(_controller.close());
     unawaited(_goalTasksController.close());

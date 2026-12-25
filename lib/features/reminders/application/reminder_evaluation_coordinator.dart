@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import '../../tasks/domain/task.dart';
 import '../../tasks/domain/task_repository.dart';
 import '../domain/reminder_catch_up_policy.dart';
@@ -8,6 +10,7 @@ import '../domain/reminder_decision_engine.dart';
 import '../domain/reminder_evaluation_target.dart';
 import '../domain/reminder_preferences.dart';
 import '../domain/reminder_repository.dart';
+import '../domain/reminder_task_context_summary.dart';
 import 'reminder_debug_trace.dart';
 import 'reminder_evaluation_result.dart';
 import 'reminder_execution_diagnostics.dart';
@@ -52,10 +55,12 @@ class ReminderDeliveryValidation {
   const ReminderDeliveryValidation({
     required this.eligibility,
     this.pendingTaskCount,
+    this.taskContextSummary,
   });
 
   final ReminderDeliveryEligibility eligibility;
   final int? pendingTaskCount;
+  final ReminderTaskContextSummary? taskContextSummary;
 }
 
 class ReminderEvaluationCoordinator {
@@ -80,8 +85,9 @@ class ReminderEvaluationCoordinator {
   final ReminderDecisionEngine _decisionEngine;
 
   Future<ReminderDeliveryValidation> revalidateForDelivery(
-    ReminderCheckInRecord record,
-  ) async {
+    ReminderCheckInRecord record, {
+    bool includeTaskContext = true,
+  }) async {
     final DateTime nowUtc = _clock.now().toUtc();
     final IanaReminderTimezoneSnapshot timezone = await _timezoneResolver
         .resolve();
@@ -167,19 +173,75 @@ class ReminderEvaluationCoordinator {
         localMinute: localNow.hour * 60 + localNow.minute,
       ),
     );
+    final ReminderDeliveryEligibility eligibility = switch (decision.reason) {
+      ReminderDecisionReason.eligible => ReminderDeliveryEligibility.eligible,
+      ReminderDecisionReason.quietHours =>
+        ReminderDeliveryEligibility.quietHours,
+      ReminderDecisionReason.noPendingTasks =>
+        ReminderDeliveryEligibility.noPendingTasks,
+      ReminderDecisionReason.windowDisabled =>
+        ReminderDeliveryEligibility.windowDisabled,
+      ReminderDecisionReason.alreadyNotified =>
+        ReminderDeliveryEligibility.staleOpportunity,
+    };
+    if (eligibility != ReminderDeliveryEligibility.eligible) {
+      return ReminderDeliveryValidation(
+        eligibility: eligibility,
+        pendingTaskCount: decision.eligiblePendingTaskCount,
+      );
+    }
+    if (!includeTaskContext) {
+      return ReminderDeliveryValidation(
+        eligibility: eligibility,
+        pendingTaskCount: decision.eligiblePendingTaskCount,
+      );
+    }
+
+    int? completedTodayTaskCount;
+    try {
+      final DateTime civilDate = DateTime(
+        localNow.year,
+        localNow.month,
+        localNow.day,
+      );
+      final DateTime nextCivilDate = DateTime(
+        localNow.year,
+        localNow.month,
+        localNow.day + 1,
+      );
+      final DateTime startUtc = timezone.resolveLocalStart(
+        civilDate: civilDate,
+        minuteOfDay: 0,
+      );
+      final DateTime endUtc = timezone.resolveLocalStart(
+        civilDate: nextCivilDate,
+        minuteOfDay: 0,
+      );
+      completedTodayTaskCount = await _taskRepository
+          .countCompletedTasksBetween(
+            startInclusive: startUtc,
+            endExclusive: endUtc,
+          );
+    } catch (error, stackTrace) {
+      developer.log(
+        'Could not read task completion history for reminder content '
+        '(${error.runtimeType}); using neutral progress wording.',
+        name: 'momentum.reminders.content',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+
+    final ReminderTaskContextSummary taskContextSummary =
+        ReminderTaskContextSummary.fromTasks(
+          tasks: tasks,
+          localNow: localNow,
+          completedTodayTaskCount: completedTodayTaskCount,
+        );
     return ReminderDeliveryValidation(
-      eligibility: switch (decision.reason) {
-        ReminderDecisionReason.eligible => ReminderDeliveryEligibility.eligible,
-        ReminderDecisionReason.quietHours =>
-          ReminderDeliveryEligibility.quietHours,
-        ReminderDecisionReason.noPendingTasks =>
-          ReminderDeliveryEligibility.noPendingTasks,
-        ReminderDecisionReason.windowDisabled =>
-          ReminderDeliveryEligibility.windowDisabled,
-        ReminderDecisionReason.alreadyNotified =>
-          ReminderDeliveryEligibility.staleOpportunity,
-      },
+      eligibility: eligibility,
       pendingTaskCount: decision.eligiblePendingTaskCount,
+      taskContextSummary: taskContextSummary,
     );
   }
 

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:momentum/core/database/app_database.dart'
-    hide ReminderCheckInRecord, Task;
+    hide ReminderCheckInRecord, Task, TaskHistoryEvent;
+import 'package:momentum/core/database/tables/task_history_events.dart'
+    show TaskHistoryEventType;
 import 'package:momentum/features/reminders/application/reminder_evaluation_coordinator.dart';
 import 'package:momentum/features/reminders/application/reminder_execution_diagnostics.dart';
 import 'package:momentum/features/reminders/application/reminder_notification_content.dart';
@@ -14,6 +16,7 @@ import 'package:momentum/features/reminders/domain/reminder_check_in_record.dart
 import 'package:momentum/features/reminders/domain/reminder_decision.dart';
 import 'package:momentum/features/reminders/domain/reminder_notification_capability.dart';
 import 'package:momentum/features/tasks/domain/task.dart';
+import 'package:momentum/features/tasks/domain/task_history_event.dart';
 
 import '../../helpers/fake_reminder_notification_adapter.dart';
 import '../../helpers/fake_task_repository.dart';
@@ -146,7 +149,7 @@ void main() {
                 event.type ==
                 ReminderExecutionDiagnosticType.notificationContentSelected,
           );
-      expect(content.contentProviderId, 'rule_based_v1');
+      expect(content.contentProviderId, 'rule_based_v2');
       expect(content.contentCategory, 'taskCount');
       expect(content.eligiblePendingTaskCount, 1);
       expect(
@@ -341,7 +344,6 @@ void main() {
 
   test('timezone changes cannot extend the persisted UTC expiry', () async {
     await seedEligible();
-    timezone.startMinute = 545;
     clock.value = DateTime.utc(2026, 12, 6, 9, 16);
 
     final outcome = await service.deliverPersisted(
@@ -510,7 +512,7 @@ void main() {
     expect((await getRecord())?.lastErrorCode, 'no_pending_tasks');
   });
 
-  test('uses the freshly revalidated pending task count', () async {
+  test('uses fresh task context from final delivery revalidation', () async {
     await seedEligible();
     adapter.onCapabilityRead = () async {
       taskRepository.replaceTasks(<Task>[
@@ -525,9 +527,176 @@ void main() {
     );
 
     expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
-    expect(adapter.lastBody, contains('2 tasks pending'));
+    expect(
+      adapter.lastBody,
+      '2 tasks planned for today. Choose a first focus.',
+    );
     expect(adapter.showCalls, 1);
   });
+
+  test(
+    'completion-history lookup failure uses neutral contextual content',
+    () async {
+      await repository.setRemindersEnabled(true);
+      await repository.claimAndRecordDecision(
+        localDateKey: dateKey,
+        windowId: 'afternoon_progress',
+        windowMinuteOfDay: 840,
+        evaluatedAtUtcMs: DateTime.utc(
+          2026,
+          12,
+          6,
+          14,
+          5,
+        ).millisecondsSinceEpoch,
+        opportunityExpiryUtcMs: DateTime.utc(
+          2026,
+          12,
+          6,
+          14,
+          15,
+        ).millisecondsSinceEpoch,
+        decisionCode: ReminderDecisionReason.eligible,
+      );
+      clock.value = DateTime.utc(2026, 12, 6, 14, 6);
+      timezone.localNow = DateTime(2026, 12, 6, 14, 6);
+      taskRepository.dispose();
+      taskRepository = _HistoryUnavailableTaskRepository(
+        tasks: <Task>[_pendingTask()],
+      );
+      service = buildService();
+
+      final outcome = await service.deliverPersisted(
+        localDateKey: dateKey,
+        windowId: 'afternoon_progress',
+      );
+
+      expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
+      expect(
+        adapter.lastBody,
+        'A quick progress check: 1 eligible pending task remains. '
+        'Choose one next step.',
+      );
+      expect(adapter.showCalls, 1);
+    },
+  );
+
+  test(
+    'delivery counts distinct completed-today tasks from current history state',
+    () async {
+      await repository.setRemindersEnabled(true);
+      await repository.claimAndRecordDecision(
+        localDateKey: dateKey,
+        windowId: 'afternoon_progress',
+        windowMinuteOfDay: 840,
+        evaluatedAtUtcMs: DateTime.utc(
+          2026,
+          12,
+          6,
+          14,
+          5,
+        ).millisecondsSinceEpoch,
+        opportunityExpiryUtcMs: DateTime.utc(
+          2026,
+          12,
+          6,
+          14,
+          15,
+        ).millisecondsSinceEpoch,
+        decisionCode: ReminderDecisionReason.eligible,
+      );
+      clock.value = DateTime.utc(2026, 12, 6, 14, 6);
+      timezone.localNow = DateTime(2026, 12, 6, 14, 6);
+      taskRepository.dispose();
+      taskRepository = FakeTaskRepository(
+        tasks: <Task>[
+          _pendingTask(id: 'open'),
+          _pendingTask(id: 'completed-current', status: TaskStatus.completed),
+          _pendingTask(id: 'reopened-current'),
+          _pendingTask(id: 'recompleted-current', status: TaskStatus.completed),
+          _pendingTask(
+            id: 'archived-current',
+            status: TaskStatus.completed,
+            archivedAt: DateTime(2026, 12, 6, 13),
+          ),
+          _pendingTask(id: 'old-completion', status: TaskStatus.completed),
+        ],
+        history: <TaskHistoryEvent>[
+          _historyEvent(
+            'completed-current',
+            TaskHistoryEventType.completed,
+            10,
+          ),
+          _historyEvent('reopened-current', TaskHistoryEventType.completed, 10),
+          _historyEvent('reopened-current', TaskHistoryEventType.reopened, 11),
+          _historyEvent(
+            'recompleted-current',
+            TaskHistoryEventType.completed,
+            9,
+          ),
+          _historyEvent(
+            'recompleted-current',
+            TaskHistoryEventType.reopened,
+            10,
+          ),
+          _historyEvent(
+            'recompleted-current',
+            TaskHistoryEventType.completed,
+            11,
+          ),
+          _historyEvent('archived-current', TaskHistoryEventType.completed, 10),
+        ],
+      );
+      service = buildService();
+
+      final outcome = await service.deliverPersisted(
+        localDateKey: dateKey,
+        windowId: 'afternoon_progress',
+      );
+
+      expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
+      expect(
+        adapter.lastBody,
+        'You completed 3 tasks today. 2 eligible pending tasks remain.',
+      );
+    },
+  );
+
+  test(
+    'task identifiers and private details never reach content or diagnostics',
+    () async {
+      await seedEligible();
+      taskRepository.replaceTasks(<Task>[
+        _pendingTask(id: 'sensitive-task-id', goalId: 'sensitive-goal-name'),
+      ]);
+      final _MemoryDiagnosticStore diagnosticStore = _MemoryDiagnosticStore();
+
+      final outcome = await service.deliverPersisted(
+        localDateKey: dateKey,
+        windowId: windowId,
+        diagnostics: _diagnostics(
+          diagnosticStore,
+          localDateKey: dateKey,
+          windowId: windowId,
+        ),
+      );
+
+      final String platformContent = '${adapter.lastTitle} ${adapter.lastBody}';
+      final String diagnosticContent = diagnosticStore.events
+          .map((ReminderExecutionDiagnosticEvent event) => event.toJson())
+          .toString();
+      for (final String sensitiveValue in <String>[
+        'sensitive-task-id',
+        'sensitive-goal-name',
+        'Private task title',
+        'Private task description',
+      ]) {
+        expect(platformContent, isNot(contains(sensitiveValue)));
+        expect(diagnosticContent, isNot(contains(sensitiveValue)));
+      }
+      expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
+    },
+  );
 
   test('zero tasks at final validation suppresses delivery', () async {
     await seedEligible();
@@ -564,7 +733,7 @@ void main() {
       expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
       expect(
         adapter.lastBody,
-        'You have 1 task pending. Let\'s plan a productive day!',
+        '1 task planned for today. Choose a first focus.',
       );
       expect(adapter.showCalls, 1);
     },
@@ -671,7 +840,7 @@ void main() {
 
     expect(outcome, ReminderNotificationDeliveryOutcome.acceptedByPlatform);
     expect(adapter.lastTitle, 'A quick Momentum check-in');
-    expect(adapter.lastBody, contains('1 task pending'));
+    expect(adapter.lastBody, '1 task planned for today. Choose a first focus.');
     expect(adapter.lastTitle, isNot(contains('Private task title')));
     expect(adapter.lastBody, isNot(contains('Private goal name')));
     expect(
@@ -736,19 +905,46 @@ class _FailingContentProvider implements ReminderNotificationContentProvider {
 Task _pendingTask({
   String id = 'private-task',
   TaskStatus status = TaskStatus.pending,
+  TaskPriority priority = TaskPriority.medium,
+  String? goalId,
   DateTime? archivedAt,
   DateTime? deletedAt,
 }) => Task(
   id: id,
   title: 'Private task title',
+  description: 'Private task description',
   status: status,
-  priority: TaskPriority.medium,
+  priority: priority,
   plannedDate: DateTime(2026, 12, 6),
+  goalId: goalId,
   archivedAt: archivedAt,
   deletedAt: deletedAt,
   completedAt: status == TaskStatus.completed ? DateTime(2026, 1, 1) : null,
   createdAt: DateTime(2026, 1, 1),
   updatedAt: DateTime(2026, 1, 1),
+);
+
+class _HistoryUnavailableTaskRepository extends FakeTaskRepository {
+  _HistoryUnavailableTaskRepository({required super.tasks});
+
+  @override
+  Future<int> countCompletedTasksBetween({
+    required DateTime startInclusive,
+    required DateTime endExclusive,
+  }) async {
+    throw StateError('task history unavailable');
+  }
+}
+
+TaskHistoryEvent _historyEvent(
+  String taskId,
+  TaskHistoryEventType eventType,
+  int hour,
+) => TaskHistoryEvent(
+  id: '$taskId-${eventType.name}-$hour',
+  taskId: taskId,
+  eventType: eventType,
+  occurredAt: DateTime(2026, 12, 6, hour),
 );
 
 class _FixedClock implements ReminderEvaluationClock {
@@ -788,7 +984,6 @@ class _FixedTimezone implements IanaReminderTimezoneSnapshot {
   _FixedTimezone(this.localNow);
 
   DateTime localNow;
-  int startMinute = 540;
 
   @override
   String get identifier => 'Etc/UTC';
@@ -804,7 +999,7 @@ class _FixedTimezone implements IanaReminderTimezoneSnapshot {
     civilDate.year,
     civilDate.month,
     civilDate.day,
-    startMinute ~/ 60,
-    startMinute % 60,
+    minuteOfDay ~/ 60,
+    minuteOfDay % 60,
   );
 }

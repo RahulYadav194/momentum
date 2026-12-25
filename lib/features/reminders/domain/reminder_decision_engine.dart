@@ -1,6 +1,7 @@
 import '../../tasks/domain/task.dart' show Task, TaskStatus;
 import 'reminder_check_in_window.dart';
 import 'reminder_decision.dart';
+import 'reminder_task_context_summary.dart';
 
 /// Evaluates whether a check-in opportunity should generate a notification.
 ///
@@ -22,14 +23,14 @@ class ReminderDecisionEngine {
     for (final Task task in tasks) {
       if (task.isArchived || task.deletedAt != null) continue;
 
-      if (task.status == TaskStatus.pending) {
-        final DateTime? plannedDate = task.plannedDate;
-        if (plannedDate == null || !_isAfterLocalDate(plannedDate, now)) {
-          eligiblePendingTaskCount++;
-        }
+      if (ReminderTaskContextSummary.isEligiblePendingTask(task, now)) {
+        eligiblePendingTaskCount++;
       } else if (task.status == TaskStatus.completed &&
           task.plannedDate != null &&
-          !_isAfterLocalDate(task.plannedDate!, now)) {
+          !ReminderTaskContextSummary.isAfterLocalDate(
+            task.plannedDate!,
+            now,
+          )) {
         completedTaskCount++;
       }
     }
@@ -55,17 +56,5 @@ class ReminderDecisionEngine {
       eligiblePendingTaskCount: eligiblePendingTaskCount,
       completedTaskCount: completedTaskCount,
     );
-  }
-
-  bool _isAfterLocalDate(DateTime first, DateTime second) {
-    final DateTime localFirst = first.toLocal();
-    final DateTime localSecond = second.toLocal();
-    if (localFirst.year != localSecond.year) {
-      return localFirst.year > localSecond.year;
-    }
-    if (localFirst.month != localSecond.month) {
-      return localFirst.month > localSecond.month;
-    }
-    return localFirst.day > localSecond.day;
   }
 }
